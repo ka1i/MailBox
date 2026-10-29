@@ -1,36 +1,38 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Mailbox
 
-## Getting Started
+中文邮箱工作台，基于 Next.js、TypeScript、Tailwind CSS、shadcn/ui。
 
-First, run the development server:
+## 功能与限制
+
+- 三栏工作台，支持鼠标与键盘切换邮件，列表与正文独立滚动。
+- 支持浅色、深色和系统主题。
+- 导航可收起；邮件工作台最小宽度为 1024px。
+
+当前尚未接入邮件数据，搜索、邮箱切换和邮件操作尚未启用。
+
+## 本地开发
+
+推荐 Node.js 24 LTS 和 npm 11。在项目根目录执行：
 
 ```bash
+npm ci
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+访问 `http://localhost:3000/inbox`，根路径会自动进入收件箱。
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## 检查与构建
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm run lint
+npx tsc --noEmit
+npm run build
+```
 
-## Learn More
+## 生产运行
 
-To learn more about Next.js, take a look at the following resources:
+完成构建后启动生产服务：
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+npm start
+```

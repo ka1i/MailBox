@@ -3,11 +3,12 @@ import { MailboxHeader } from "@/components/mailbox/mailbox-header";
 import { MailContent } from "@/components/mailbox/mail-content";
 import { MailboxNavigationProvider } from "@/components/mailbox/navigation-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import type { AuthUser } from "@/lib/auth/types";
 import {
   mailFolders,
 } from "@/lib/mail/types";
 
-export function MailboxWorkspace() {
+export function MailboxWorkspace({ user }: { user: AuthUser }) {
   return (
     <TooltipProvider delay={200}>
       <MailboxNavigationProvider>
@@ -19,7 +20,7 @@ export function MailboxWorkspace() {
             >
               跳过导航，进入主要内容
             </a>
-            <MailboxNavigation account={null} folders={mailFolders} />
+            <MailboxNavigation user={user} account={null} folders={mailFolders} />
             <main
               id="main-content"
               tabIndex={-1}

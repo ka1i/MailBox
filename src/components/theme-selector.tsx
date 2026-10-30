@@ -63,7 +63,7 @@ export function ThemeSelector({
         align="end"
         sideOffset={8}
         aria-label="主题外观"
-        className="w-48 max-w-[calc(100vw-1rem)]"
+        className="max-w-[calc(100vw-1rem)]"
       >
         <DropdownMenuRadioGroup value={currentTheme} onValueChange={setTheme}>
           {themeOptions.map(({ value, icon: Icon }) => (

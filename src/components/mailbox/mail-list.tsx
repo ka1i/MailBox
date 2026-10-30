@@ -23,7 +23,7 @@ export function MailList({
         role="region"
         aria-label={`邮件列表，${unreadCount} 封未读`}
         tabIndex={0}
-        className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none focus-visible:ring-2 focus-visible:ring-foreground/70 focus-visible:ring-inset"
+        className="mailbox-scrollbar relative min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none focus-visible:ring-2 focus-visible:ring-foreground/70 focus-visible:ring-inset"
       >
         <ol className="divide-y divide-border">
           {messages.map((message) => {

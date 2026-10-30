@@ -18,7 +18,7 @@ export function MailReader({
         role="region"
         aria-label={`邮件正文：${message.subject}`}
         tabIndex={0}
-        className="relative min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain outline-none focus-visible:ring-2 focus-visible:ring-foreground/70 focus-visible:ring-inset"
+        className="mailbox-scrollbar relative min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain outline-none focus-visible:ring-2 focus-visible:ring-foreground/70 focus-visible:ring-inset"
       >
         <article className="w-full p-3 [overflow-wrap:anywhere]">
           <h2 className="text-[22px] leading-snug font-semibold tracking-tight">
@@ -43,47 +43,45 @@ export function MailReader({
               {message.displayDate}
             </time>
           </div>
-          <div className="max-w-[76ch]">
-            <div className="space-y-5 pt-6 text-base leading-[1.75]">
-              {message.body.map((paragraph, index) => (
-                <p key={index}>{paragraph}</p>
+          <div className="space-y-5 pt-6 text-base leading-[1.75]">
+            {message.body.map((paragraph, index) => (
+              <p key={index}>{paragraph}</p>
+            ))}
+          </div>
+          {message.links && (
+            <div className="mt-6 space-y-3 text-sm leading-6">
+              {message.links.map((link) => (
+                <p key={link.href}>
+                  <span className="mb-1 block text-muted-foreground">{link.label}</span>
+                  <a
+                    href={link.href}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="rounded-sm underline decoration-primary underline-offset-4 transition-colors duration-150 hover:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
+                  >
+                    {link.href}
+                    <span className="sr-only">（在新标签页打开）</span>
+                  </a>
+                </p>
               ))}
             </div>
-            {message.links && (
-              <div className="mt-6 space-y-3 text-sm leading-6">
-                {message.links.map((link) => (
-                  <p key={link.href}>
-                    <span className="mb-1 block text-muted-foreground">{link.label}</span>
-                    <a
-                      href={link.href}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="rounded-sm underline decoration-primary underline-offset-4 transition-colors duration-150 hover:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
-                    >
-                      {link.href}
-                      <span className="sr-only">（在新标签页打开）</span>
-                    </a>
-                  </p>
+          )}
+          {message.attachments && (
+            <section aria-label="邮件附件" className="mt-8 border-t pt-5">
+              <h3 className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                <Paperclip className="size-3.5" aria-hidden="true" />
+                附件 · {message.attachments.length}
+              </h3>
+              <ul className="mt-3 space-y-3">
+                {message.attachments.map((attachment) => (
+                  <li key={attachment.name} className="min-w-0 rounded-lg bg-muted/60 px-3 py-3">
+                    <p className="text-sm leading-6 [overflow-wrap:anywhere]">{attachment.name}</p>
+                    <p className="mt-1 text-xs text-muted-foreground tabular-nums">PDF · {attachment.size}</p>
+                  </li>
                 ))}
-              </div>
-            )}
-            {message.attachments && (
-              <section aria-label="邮件附件" className="mt-8 border-t pt-5">
-                <h3 className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                  <Paperclip className="size-3.5" aria-hidden="true" />
-                  附件 · {message.attachments.length}
-                </h3>
-                <ul className="mt-3 space-y-3">
-                  {message.attachments.map((attachment) => (
-                    <li key={attachment.name} className="min-w-0 rounded-lg bg-muted/60 px-3 py-3">
-                      <p className="text-sm leading-6 [overflow-wrap:anywhere]">{attachment.name}</p>
-                      <p className="mt-1 text-xs text-muted-foreground tabular-nums">PDF · {attachment.size}</p>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-          </div>
+              </ul>
+            </section>
+          )}
         </article>
       </div>
     </section>

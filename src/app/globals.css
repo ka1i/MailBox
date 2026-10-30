@@ -128,6 +128,45 @@
   }
 }
 
+@media (forced-colors: none) {
+  .mailbox-scrollbar {
+    --mailbox-scrollbar-thumb: color-mix(in oklab, var(--muted-foreground) 80%, transparent);
+
+    scrollbar-width: thin;
+    scrollbar-color: var(--mailbox-scrollbar-thumb) transparent;
+  }
+
+  .mailbox-scrollbar:focus-within {
+    --mailbox-scrollbar-thumb: var(--muted-foreground);
+  }
+
+  @media (hover: hover) {
+    .mailbox-scrollbar:hover {
+      --mailbox-scrollbar-thumb: var(--muted-foreground);
+    }
+  }
+
+  /* Older WebKit versions use pseudo-elements instead of standard properties. */
+  @supports not (scrollbar-width: thin) {
+    .mailbox-scrollbar::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    .mailbox-scrollbar::-webkit-scrollbar-track,
+    .mailbox-scrollbar::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+
+    .mailbox-scrollbar::-webkit-scrollbar-thumb {
+      border: 2px solid transparent;
+      border-radius: 999px;
+      background-color: var(--mailbox-scrollbar-thumb);
+      background-clip: padding-box;
+    }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

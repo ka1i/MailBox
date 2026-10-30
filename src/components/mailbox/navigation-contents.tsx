@@ -6,7 +6,6 @@ import Link from "next/link";
 import {
   Archive,
   ChevronRight,
-  ChevronsUpDown,
   File,
   Inbox,
   Send,
@@ -15,7 +14,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { UserMenu } from "@/components/auth/user-menu";
 import {
   Collapsible,
   CollapsibleContent,
@@ -27,6 +26,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import type { MailAddress, MailFolder } from "@/lib/mail/types";
+import type { AuthUser } from "@/lib/auth/types";
 import { cn } from "@/lib/utils";
 
 const expandedContent =
@@ -43,6 +43,7 @@ const folderIcons = {
   trash: Trash2,
 };
 type NavigationProps = {
+  user: AuthUser;
   account: MailAddress | null;
   folders: MailFolder[];
   expanded: boolean;
@@ -68,6 +69,7 @@ export function MailboxBrand() {
 }
 
 export function NavigationContents({
+  user,
   account,
   folders,
   expanded,
@@ -76,7 +78,7 @@ export function NavigationContents({
 
   return (
     <>
-      <nav aria-label="邮件文件夹" className="min-h-0 flex-1 overflow-y-auto px-1.5 py-3 group-data-[mode=expanded]/navigation:px-[3px]">
+      <nav aria-label="邮件文件夹" className="mailbox-scrollbar min-h-0 flex-1 overflow-y-auto px-1.5 py-3 group-data-[mode=expanded]/navigation:px-[3px]">
         {account ? <Collapsible
           open={!expanded || isMailboxExpanded}
           onOpenChange={setIsMailboxExpanded}
@@ -165,42 +167,9 @@ export function NavigationContents({
           </CollapsibleContent>
         </Collapsible> : <p className="px-2 text-xs text-muted-foreground">尚未连接邮箱</p>}
       </nav>
-      {account && <div className="mt-auto shrink-0 p-1">
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                variant="ghost"
-                disabled
-                focusableWhenDisabled
-                aria-label={`${account.name} ${account.email}，切换账户`}
-                aria-description="当前账户，切换账户"
-                className={cn(
-                  "h-12 min-w-0 w-full justify-center gap-2 p-1 text-left group-data-[mode=expanded]/navigation:justify-start",
-                  disabledNavigationClassName,
-                )}
-              />
-            }
-          >
-            <Avatar aria-hidden="true">
-              <AvatarFallback>{account.name.slice(0, 1)}</AvatarFallback>
-            </Avatar>
-            <span className={cn("min-w-0 flex-1", expandedContent)}>
-              <span className="block truncate text-sm font-medium">{account.name}</span>
-              <span className="mt-0.5 block truncate text-xs font-normal text-muted-foreground">
-                {account.email}
-              </span>
-            </span>
-            <ChevronsUpDown
-              className={cn("shrink-0", expandedContent)}
-              aria-hidden="true"
-            />
-          </TooltipTrigger>
-          <TooltipContent side="right" className="max-w-72 break-all">
-            {account.name} · {account.email}
-          </TooltipContent>
-        </Tooltip>
-      </div>}
+      <div className="mt-auto shrink-0 p-1">
+        <UserMenu user={user} labelClassName={expandedContent} />
+      </div>
     </>
   );
 }

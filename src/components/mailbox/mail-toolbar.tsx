@@ -118,20 +118,19 @@ export function MailToolbar({ search }: { search: ReactNode }) {
             <DropdownMenu>
               <Tooltip>
                 <TooltipTrigger
-                  render={<span className="inline-flex shrink-0" />}
+                  render={
+                    <DropdownMenuTrigger
+                      render={
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label="更多邮件操作"
+                        />
+                      }
+                    />
+                  }
                 >
-                  <DropdownMenuTrigger
-                    disabled
-                    render={
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label="更多邮件操作"
-                      />
-                    }
-                  >
-                    <MoreVertical aria-hidden="true" />
-                  </DropdownMenuTrigger>
+                  <MoreVertical aria-hidden="true" />
                 </TooltipTrigger>
                 <TooltipContent side="bottom">更多邮件操作</TooltipContent>
               </Tooltip>

@@ -3,11 +3,14 @@
 import { MailboxBrand, NavigationContents } from "@/components/mailbox/navigation-contents";
 import { useMailboxNavigation } from "@/components/mailbox/navigation-provider";
 import type { MailAddress, MailFolder } from "@/lib/mail/types";
+import type { AuthUser } from "@/lib/auth/types";
 
 export function MailboxNavigation({
+  user,
   account,
   folders,
 }: {
+  user: AuthUser;
   account: MailAddress | null;
   folders: MailFolder[];
 }) {
@@ -24,6 +27,7 @@ export function MailboxNavigation({
         <MailboxBrand />
       </div>
       <NavigationContents
+        user={user}
         account={account}
         folders={folders}
         expanded={isExpanded}

@@ -1,0 +1,49 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model AppState {
+  id            Int      @id
+  initializedAt DateTime @default(now())
+}
+
+model User {
+  id                String    @id @default(cuid())
+  username          String
+  usernameKey       String    @unique
+  passwordHash      String
+  credentialVersion Int       @default(0)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  sessions          Session[]
+  mailboxes         Mailbox[]
+}
+
+model Session {
+  tokenHash         String   @id
+  userId            String
+  credentialVersion Int
+  expiresAt         DateTime
+  createdAt         DateTime @default(now())
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Mailbox {
+  id        String   @id @default(cuid())
+  userId    String
+  address   String
+  name      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, address])
+}

@@ -22,6 +22,10 @@ model User {
   updatedAt         DateTime  @updatedAt
   sessions          Session[]
   mailboxes         Mailbox[]
+  twoFactorSecret   String?
+  twoFactorCounter  Int       @default(-1)
+  loginChallenges   LoginChallenge[]
+  recoveryCodes     RecoveryCode[]
 }
 
 model Session {
@@ -31,19 +35,92 @@ model Session {
   expiresAt         DateTime
   createdAt         DateTime @default(now())
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  enrollment        TwoFactorEnrollment?
 
   @@index([userId])
   @@index([expiresAt])
 }
 
 model Mailbox {
-  id        String   @id @default(cuid())
-  userId    String
-  address   String
-  name      String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                          String   @id @default(cuid())
+  userId                      String
+  address                     String
+  addressNormalizationVersion Int      @default(0)
+  name                        String?
+  createdAt                   DateTime @default(now())
+  updatedAt                   DateTime @updatedAt
+  user                        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  folders                     Folder[]
+  messages                    Message[]
 
   @@unique([userId, address])
+  @@index([addressNormalizationVersion, userId])
+}
+
+model Folder {
+  id        String    @id @default(cuid())
+  mailboxId String
+  kind      String
+  mailbox   Mailbox   @relation(fields: [mailboxId], references: [id], onDelete: Cascade)
+  messages  Message[]
+
+  @@unique([mailboxId, kind])
+  @@unique([id, mailboxId])
+}
+
+model Message {
+  id                String   @id @default(cuid())
+  mailboxId         String
+  folderId          String
+  sourceKey         String?
+  senderName        String
+  senderEmail       String
+  recipientName     String
+  recipientEmail    String
+  subject           String
+  preview           String
+  body              Json
+  links             Json?
+  attachments       Json?
+  receivedAt        DateTime
+  isRead            Boolean  @default(false)
+  isStarred         Boolean  @default(false)
+  restoreFolderKind String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  mailbox           Mailbox  @relation(fields: [mailboxId], references: [id], onDelete: Cascade)
+  folder            Folder   @relation(fields: [folderId, mailboxId], references: [id, mailboxId], onDelete: Cascade)
+
+  @@unique([mailboxId, sourceKey])
+  @@index([mailboxId, folderId, receivedAt, id])
+}
+
+model LoginChallenge {
+  tokenHash         String   @id
+  userId            String
+  credentialVersion Int
+  expiresAt         DateTime
+  attempts          Int      @default(0)
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model TwoFactorEnrollment {
+  sessionHash String   @id
+  secret      String
+  expiresAt   DateTime
+  session     Session  @relation(fields: [sessionHash], references: [tokenHash], onDelete: Cascade)
+
+  @@index([expiresAt])
+}
+
+model RecoveryCode {
+  codeHash String @id
+  userId   String
+  batchId  String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }

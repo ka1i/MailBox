@@ -3,8 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { createDatabaseClient } from "../../src/lib/db";
+import type { PrismaClient } from "../../src/generated/prisma/client";
 
-export async function testDatabase(t: TestContext) {
+export async function testDatabase(
+  t: TestContext,
+  afterMigration?: (db: PrismaClient, name: string) => Promise<void>,
+) {
   const directory = await mkdtemp(join(tmpdir(), "mailbox-test-"));
   const url = `file:${join(directory, "mailbox.db")}`;
   const db = createDatabaseClient(url);
@@ -18,6 +22,7 @@ export async function testDatabase(t: TestContext) {
     for (const statement of sql.split(";").map((part) => part.trim()).filter(Boolean)) {
       await db.$executeRawUnsafe(statement);
     }
+    await afterMigration?.(db, migration.name);
   }
   return { db, url };
 }

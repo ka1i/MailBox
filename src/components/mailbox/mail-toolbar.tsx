@@ -1,10 +1,11 @@
 "use client";
-
 import {
   Archive,
   ArchiveX,
   Mail,
+  MailOpen,
   MoreVertical,
+  RotateCcw,
   Star,
   Trash2,
   type LucideIcon,
@@ -19,26 +20,32 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import type { MailMessage, MessagePatch } from "@/lib/mail/types";
 import { cn } from "@/lib/utils";
 
-type MailAction = { label: string; icon: LucideIcon };
-
-const actions = {
-  archive: { label: "归档邮件", icon: Archive },
-  junk: { label: "移至垃圾邮件", icon: ArchiveX },
-  trash: { label: "删除邮件", icon: Trash2 },
-  unread: { label: "标记为未读", icon: Mail },
-  star: { label: "添加星标", icon: Star },
-} satisfies Record<string, MailAction>;
-
-function MailActionButton({
-  action: { label, icon: Icon },
-  collapsible = false,
+type Action = {
+  label: string;
+  icon: LucideIcon;
+  patch: MessagePatch;
+  disabled?: boolean;
+};
+function ActionButton({
+  action,
+  pending,
+  mutate,
+  collapsible,
 }: {
-  action: MailAction;
+  action: Action;
+  pending: boolean;
+  mutate: (patch: MessagePatch) => void;
   collapsible?: boolean;
 }) {
+  const Icon = action.icon;
   return (
     <Tooltip>
       <TooltipTrigger
@@ -54,46 +61,94 @@ function MailActionButton({
         <Button
           variant="ghost"
           size="icon"
-          disabled
-          aria-label={label}
+          aria-label={action.label}
+          disabled={pending || action.disabled}
+          onClick={() => mutate(action.patch)}
         >
           <Icon aria-hidden="true" />
         </Button>
       </TooltipTrigger>
-      <TooltipContent side="bottom">{label}</TooltipContent>
+      <TooltipContent side="bottom">{action.label}</TooltipContent>
     </Tooltip>
   );
 }
-
-function MailActionMenuItem({ action: { label, icon: Icon } }: { action: MailAction }) {
-  return (
-    <DropdownMenuItem disabled>
-      <Icon aria-hidden="true" />
-      {label}
-    </DropdownMenuItem>
-  );
-}
-
-export function MailToolbar({ search }: { search: ReactNode }) {
-  const containerRef = useRef<HTMLDivElement>(null);
+export function MailToolbar({
+  search,
+  message,
+  pending,
+  mutate,
+}: {
+  search: ReactNode;
+  message: MailMessage | null;
+  pending: boolean;
+  mutate: (patch: MessagePatch) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
   const [layout, setLayout] = useState<"narrow" | "compact" | "wide">("narrow");
-
   useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-
-    // The menu is portalled, so it cannot inherit the toolbar's container query.
-    const observer = new ResizeObserver(([entry]) => {
-      const width = entry.contentRect.width;
-      setLayout(width < 400 ? "narrow" : width < 704 ? "compact" : "wide");
-    });
-    observer.observe(container);
+    if (!ref.current) return;
+    const observer = new ResizeObserver(([entry]) =>
+      setLayout(
+        entry.contentRect.width < 400
+          ? "narrow"
+          : entry.contentRect.width < 704
+            ? "compact"
+            : "wide",
+      ),
+    );
+    observer.observe(ref.current);
     return () => observer.disconnect();
   }, []);
-
+  const archive: Action =
+    message?.folder === "trash"
+      ? { label: "恢复邮件", icon: RotateCcw, patch: { restore: true } }
+      : {
+          label: "归档邮件",
+          icon: Archive,
+          patch: { moveTo: "archive" },
+          disabled: message?.folder === "archive",
+        };
+  const junk: Action = {
+    label: message?.folder === "spam" ? "移回收件箱" : "移至垃圾邮件",
+    icon: ArchiveX,
+    patch: { moveTo: message?.folder === "spam" ? "inbox" : "spam" },
+    disabled: message?.folder === "trash",
+  };
+  const trash: Action = {
+    label: "移至垃圾箱",
+    icon: Trash2,
+    patch: { moveTo: "trash" },
+    disabled: message?.folder === "trash",
+  };
+  const states: Action[] = [
+    {
+      label: message?.unread ? "标记为已读" : "标记为未读",
+      icon: message?.unread ? MailOpen : Mail,
+      patch: { read: !!message?.unread },
+    },
+    {
+      label: message?.starred ? "移除星标" : "添加星标",
+      icon: Star,
+      patch: { starred: !message?.starred },
+    },
+  ];
+  const disabled = pending || !message;
+  function item(action: Action) {
+    const Icon = action.icon;
+    return (
+      <DropdownMenuItem
+        key={action.label}
+        disabled={disabled || action.disabled}
+        onClick={() => mutate(action.patch)}
+      >
+        <Icon aria-hidden="true" />
+        {action.label}
+      </DropdownMenuItem>
+    );
+  }
   return (
     <div
-      ref={containerRef}
+      ref={ref}
       role="group"
       aria-label="邮件搜索与操作"
       className="@container/mail-actions min-w-0 flex-1"
@@ -104,9 +159,14 @@ export function MailToolbar({ search }: { search: ReactNode }) {
           aria-label="邮件处理"
           className="hidden shrink-0 items-center gap-1 @min-[400px]/mail-actions:flex"
         >
-          <MailActionButton action={actions.archive} />
-          <MailActionButton action={actions.junk} collapsible />
-          <MailActionButton action={actions.trash} />
+          <ActionButton action={archive} pending={disabled} mutate={mutate} />
+          <ActionButton
+            action={junk}
+            pending={disabled}
+            mutate={mutate}
+            collapsible
+          />
+          <ActionButton action={trash} pending={disabled} mutate={mutate} />
         </div>
         <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-3">
           <div className="min-w-0 max-w-60 flex-1">{search}</div>
@@ -125,6 +185,7 @@ export function MailToolbar({ search }: { search: ReactNode }) {
                           variant="ghost"
                           size="icon"
                           aria-label="更多邮件操作"
+                          disabled={!message || pending}
                         />
                       }
                     />
@@ -138,25 +199,21 @@ export function MailToolbar({ search }: { search: ReactNode }) {
                 align="end"
                 sideOffset={8}
                 aria-label="更多邮件操作"
-                className="w-48 max-w-[calc(100vw-1rem)]"
+                className="w-48"
               >
                 {layout !== "wide" && (
                   <>
                     <DropdownMenuGroup aria-label="邮件处理">
                       {(layout === "narrow"
-                        ? [actions.archive, actions.junk, actions.trash]
-                        : [actions.junk]
-                      ).map((action) => (
-                        <MailActionMenuItem key={action.label} action={action} />
-                      ))}
+                        ? [archive, junk, trash]
+                        : [junk]
+                      ).map(item)}
                     </DropdownMenuGroup>
                     <DropdownMenuSeparator />
                   </>
                 )}
                 <DropdownMenuGroup aria-label="邮件状态">
-                  {[actions.unread, actions.star].map((action) => (
-                    <MailActionMenuItem key={action.label} action={action} />
-                  ))}
+                  {states.map(item)}
                 </DropdownMenuGroup>
               </DropdownMenuContent>
             </DropdownMenu>

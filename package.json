@@ -10,9 +10,10 @@
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
     "test:e2e": "node --import tsx --test tests/e2e/*.test.ts",
+    "test:browser": "node --import tsx --test tests/browser/*.test.ts",
     "auth:reset-password": "tsx scripts/reset-password.ts",
     "db:generate": "prisma generate",
-    "db:migrate": "prisma migrate deploy"
+    "db:migrate": "prisma migrate deploy && prisma generate && node --import tsx scripts/normalize-mailbox-addresses.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -39,6 +40,7 @@
     "babel-plugin-react-compiler": "1.0.0",
     "eslint": "^9",
     "eslint-config-next": "16.4.3",
+    "playwright": "1.65.1",
     "prisma": "7.10.1",
     "tailwindcss": "^4",
     "typescript": "^5"

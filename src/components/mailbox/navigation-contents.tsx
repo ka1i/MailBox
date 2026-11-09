@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -8,12 +7,14 @@ import {
   ChevronRight,
   File,
   Inbox,
+  Mail,
+  Plus,
   Send,
   ShieldAlert,
   Star,
   Trash2,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { UserMenu } from "@/components/auth/user-menu";
 import {
   Collapsible,
@@ -21,18 +22,28 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import type { MailAddress, MailFolder } from "@/lib/mail/types";
+import {
+  folderDefinitions,
+  type FolderKind,
+  type MailQuery,
+  type WorkspaceData,
+  type MailboxSummary,
+} from "@/lib/mail/types";
+import { inboxUrl } from "@/lib/mail/urls";
 import type { AuthUser } from "@/lib/auth/types";
 import { cn } from "@/lib/utils";
 
-const expandedContent =
-  "hidden group-data-[mode=expanded]/navigation:block";
-const disabledNavigationClassName =
-  "aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:active:translate-y-0 dark:aria-disabled:hover:bg-transparent";
+const expandedContent = "hidden group-data-[mode=expanded]/navigation:block";
 const folderIcons = {
   inbox: Inbox,
   drafts: File,
@@ -42,13 +53,21 @@ const folderIcons = {
   spam: ShieldAlert,
   trash: Trash2,
 };
-type NavigationProps = {
-  user: AuthUser;
-  account: MailAddress | null;
-  folders: MailFolder[];
-  expanded: boolean;
-};
-
+function folderLinkProps(
+  data: WorkspaceData,
+  navigate: (changes: MailQuery) => void,
+  mailbox: string,
+  folder: FolderKind,
+) {
+  const changes = { mailbox, folder, message: "", q: "", unread: "", page: "" };
+  return {
+    href: inboxUrl(data, changes),
+    onNavigate(event: { preventDefault(): void }) {
+      event.preventDefault();
+      navigate(changes);
+    },
+  };
+}
 export function MailboxBrand() {
   return (
     <div className="flex min-w-0 items-center gap-2.5">
@@ -61,111 +80,206 @@ export function MailboxBrand() {
         unoptimized
         className="size-8 shrink-0 object-contain"
       />
-      <span className={cn("text-sm font-semibold tracking-tight", expandedContent)} aria-hidden="true">
+      <span
+        className={cn("text-sm font-semibold tracking-tight", expandedContent)}
+        aria-hidden="true"
+      >
         Mailbox
       </span>
     </div>
   );
 }
-
+function FolderLinks({
+  data,
+  mailbox,
+  expanded,
+  navigate,
+}: {
+  data: WorkspaceData;
+  mailbox: MailboxSummary;
+  expanded: boolean;
+  navigate: (changes: MailQuery) => void;
+}) {
+  return (
+    <ul className="flex flex-col gap-0.5 group-data-[mode=expanded]/navigation:px-0.5">
+      {folderDefinitions.map((folder) => {
+        const Icon = folderIcons[folder.id];
+        const current =
+          data.selectedMailboxId === mailbox.id && data.folder === folder.id;
+        const stats =
+          data.selectedMailboxId === mailbox.id
+            ? data.folders.find((f) => f.id === folder.id)
+            : null;
+        const count = folder.id === "inbox" ? stats?.unreadCount : stats?.count;
+        return (
+          <li key={folder.id}>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Link
+                    {...folderLinkProps(data, navigate, mailbox.id, folder.id)}
+                    aria-current={current ? "page" : undefined}
+                    aria-label={!expanded ? folder.label : undefined}
+                    className={cn(
+                      buttonVariants({ variant: current ? "secondary" : "ghost" }),
+                      "w-full justify-start gap-2.5 group-data-[mode=collapsed]/navigation:justify-center group-data-[mode=collapsed]/navigation:px-0",
+                    )}
+                  />
+                }
+              >
+                <Icon aria-hidden="true" />
+                <span
+                  className={cn(
+                    "min-w-0 flex-1 truncate text-left",
+                    expandedContent,
+                  )}
+                >
+                  {folder.label}
+                </span>
+                {!!count && (
+                  <span
+                    className={cn(
+                      "text-muted-foreground tabular-nums",
+                      expandedContent,
+                    )}
+                  >
+                    {count}
+                    <span className="sr-only">
+                      {folder.id === "inbox" ? " 封未读" : " 封邮件"}
+                    </span>
+                  </span>
+                )}
+              </TooltipTrigger>
+              <TooltipContent side="right">
+                {folder.label}
+                {count ? ` · ${count}` : ""}
+              </TooltipContent>
+            </Tooltip>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 export function NavigationContents({
   user,
-  account,
-  folders,
+  data,
   expanded,
-}: NavigationProps) {
-  const [isMailboxExpanded, setIsMailboxExpanded] = useState(true);
-
+  navigate,
+}: {
+  user: AuthUser;
+  data: WorkspaceData;
+  expanded: boolean;
+  navigate: (changes: MailQuery) => void;
+}) {
+  const current = data.mailboxes.find((m) => m.id === data.selectedMailboxId);
   return (
     <>
-      <nav aria-label="邮件文件夹" className="mailbox-scrollbar min-h-0 flex-1 overflow-y-auto px-1.5 py-3 group-data-[mode=expanded]/navigation:px-[3px]">
-        {account ? <Collapsible
-          open={!expanded || isMailboxExpanded}
-          onOpenChange={setIsMailboxExpanded}
-          className="group/mailbox"
-        >
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <CollapsibleTrigger
-                  aria-label={`邮箱分组：${account.email}`}
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="mb-2 hidden w-full justify-start gap-2 group-data-[mode=expanded]/navigation:flex"
-                    />
-                  }
-                />
-              }
-            >
-              <span className="min-w-0 flex-1 truncate text-left">{account.email}</span>
-              <ChevronRight
-                className="shrink-0 transition-transform duration-150 group-data-open/mailbox:rotate-90"
-                aria-hidden="true"
-              />
-            </TooltipTrigger>
-            <TooltipContent side="right">{account.email}</TooltipContent>
-          </Tooltip>
-          <CollapsibleContent>
-            <ul className="flex flex-col gap-0.5 group-data-[mode=expanded]/navigation:px-0.5">
-              {folders.map((folder) => {
-                const Icon = folderIcons[folder.id];
-                const isCurrent = folder.id === "inbox";
-                const countDescription = folder.count === null
-                  ? ""
-                  : `${folder.count}${isCurrent ? " 封未读" : " 封邮件"}`;
-
-                return (
-                  <li key={folder.id}>
-                    <Tooltip>
-                      <TooltipTrigger
-                        role={isCurrent ? "link" : undefined}
+      <nav
+        aria-label="邮件文件夹"
+        className="mailbox-scrollbar min-h-0 flex-1 overflow-y-auto px-1.5 py-3 group-data-[mode=expanded]/navigation:px-[3px]"
+      >
+        {expanded
+          ? data.mailboxes.map((mailbox) => (
+              <Collapsible
+                key={`${mailbox.id}:${data.selectedMailboxId}`}
+                defaultOpen={mailbox.id === data.selectedMailboxId}
+                className="group/mailbox mb-3"
+              >
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <CollapsibleTrigger
                         render={
                           <Button
-                            variant={isCurrent ? "secondary" : "ghost"}
-                            render={isCurrent ? <Link href="/inbox" /> : undefined}
-                            nativeButton={!isCurrent}
-                            disabled={!isCurrent}
-                            focusableWhenDisabled
-                            aria-current={isCurrent ? "page" : undefined}
-                            aria-label={expanded ? undefined : `${folder.label}${countDescription ? ` ${countDescription}` : ""}`}
-                            className={cn(
-                              "w-full justify-start gap-2.5 group-data-[mode=collapsed]/navigation:justify-center group-data-[mode=collapsed]/navigation:px-0",
-                              disabledNavigationClassName,
-                            )}
+                            variant="ghost"
+                            size="sm"
+                            className="mb-1 w-full justify-start gap-2"
+                          />
+                        }
+                      />
+                    }
+                  >
+                    <span
+                      className="min-w-0 flex-1 truncate text-left"
+                      title={mailbox.address}
+                    >
+                      {mailbox.name || mailbox.address}
+                    </span>
+                    <ChevronRight
+                      className="shrink-0 transition-transform duration-150 group-data-open/mailbox:rotate-90"
+                      aria-hidden="true"
+                    />
+                  </TooltipTrigger>
+                  <TooltipContent side="right">
+                    {mailbox.address}
+                  </TooltipContent>
+                </Tooltip>
+                <CollapsibleContent>
+                  <FolderLinks
+                    data={data}
+                    mailbox={mailbox}
+                    expanded={expanded}
+                    navigate={navigate}
+                  />
+                </CollapsibleContent>
+              </Collapsible>
+            ))
+          : current && (
+              <>
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="mb-2 w-full"
+                        aria-label={`切换邮箱：${current.address}`}
+                      />
+                    }
+                  >
+                    <Mail aria-hidden="true" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    side="right"
+                    aria-label="切换邮箱"
+                    className="w-64"
+                  >
+                    {data.mailboxes.map((mailbox) => (
+                      <DropdownMenuItem
+                        key={mailbox.id}
+                        render={
+                          <Link
+                            {...folderLinkProps(data, navigate, mailbox.id, "inbox")}
                           />
                         }
                       >
-                        <span className="relative shrink-0" aria-hidden="true">
-                          <Icon />
-                          {isCurrent && folder.count !== null && folder.count > 0 && (
-                            <span className="absolute -top-0.5 -right-1 size-1.5 rounded-full bg-primary group-data-[mode=expanded]/navigation:hidden dark:bg-sidebar-primary" />
-                          )}
-                        </span>
-                        <span className={cn("min-w-0 flex-1 truncate text-left", expandedContent)}>
-                          {folder.label}
-                        </span>
-                        {folder.count !== null && (
-                          <span className={cn(
-                            "tabular-nums",
-                            expandedContent,
-                          )}>
-                            {folder.count}
-                            <span className="sr-only">{isCurrent ? " 封未读" : " 封邮件"}</span>
-                          </span>
-                        )}
-                      </TooltipTrigger>
-                      <TooltipContent side="right">
-                        {folder.label}{countDescription ? ` · ${countDescription}` : ""}
-                      </TooltipContent>
-                    </Tooltip>
-                  </li>
-                );
-              })}
-            </ul>
-          </CollapsibleContent>
-        </Collapsible> : <p className="px-2 text-xs text-muted-foreground">尚未连接邮箱</p>}
+                        <span className="truncate">{mailbox.address}</span>
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <FolderLinks data={data} mailbox={current} expanded={false} navigate={navigate} />
+              </>
+            )}
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Link
+                href="/settings/mailboxes"
+                aria-label="管理邮箱"
+                className={cn(
+                  buttonVariants({ variant: "ghost" }),
+                  "mt-2 w-full justify-start gap-2.5 group-data-[mode=collapsed]/navigation:justify-center group-data-[mode=collapsed]/navigation:px-0",
+                )}
+              />
+            }
+          >
+            <Plus aria-hidden="true" />
+            <span className={expandedContent}>管理邮箱</span>
+          </TooltipTrigger>
+          <TooltipContent side="right">管理邮箱</TooltipContent>
+        </Tooltip>
       </nav>
       <div className="mt-auto shrink-0 p-1">
         <UserMenu user={user} labelClassName={expandedContent} />

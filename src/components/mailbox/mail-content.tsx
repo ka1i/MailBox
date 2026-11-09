@@ -1,37 +1,46 @@
 "use client";
-
-import { useState } from "react";
-import { MailList } from "@/components/mailbox/mail-list";
-import { MailReader } from "@/components/mailbox/mail-reader";
-import type { MailMessage } from "@/lib/mail/types";
-
+import { MailList } from "./mail-list";
+import { MailReader } from "./mail-reader";
+import type { MailQuery, WorkspaceData } from "@/lib/mail/types";
 export function MailContent({
-  messages,
-  initialSelectedId,
+  data,
+  pending,
+  navigate,
 }: {
-  messages: MailMessage[];
-  initialSelectedId: string;
+  data: WorkspaceData;
+  pending: boolean;
+  navigate: (query: MailQuery) => void;
 }) {
-  const [selectedId, setSelectedId] = useState(initialSelectedId);
-  const selectedMessage = messages.find((message) => message.id === selectedId)
-    ?? messages[0];
-
-  if (!selectedMessage) return <p role="status" className="p-6 text-sm text-muted-foreground">还没有邮件</p>;
-
+  const emptyMessage = data.q
+    ? "没有符合搜索条件的邮件"
+    : data.unreadOnly
+      ? "没有未读邮件"
+      : "此文件夹中还没有邮件";
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
-      <p role="status" className="sr-only">
-        当前邮件：{selectedMessage.subject}
-      </p>
       <MailList
-        messages={messages}
-        selectedId={selectedMessage.id}
-        onSelect={setSelectedId}
+        emptyMessage={emptyMessage}
+        messages={data.messages}
+        selectedId={data.selectedMessage?.id || ""}
+        onSelect={(message) => navigate({ message })}
+        data={data}
+        pending={pending}
+        navigate={navigate}
       />
-      <MailReader
-        key={selectedMessage.id}
-        message={selectedMessage}
-      />
+      {data.selectedMessage ? (
+        <MailReader
+          key={data.selectedMessage.id}
+          message={data.selectedMessage}
+        />
+      ) : (
+        <section
+          id="mail-reader"
+          aria-label="邮件阅读区"
+          className="m-auto p-8 text-center text-sm text-muted-foreground"
+        >
+          {emptyMessage}
+        </section>
+      )}
     </div>
   );
 }

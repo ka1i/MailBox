@@ -2,11 +2,7 @@ import { Paperclip } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import type { MailMessage } from "@/lib/mail/types";
 
-export function MailReader({
-  message,
-}: {
-  message: MailMessage;
-}) {
+export function MailReader({ message }: { message: MailMessage }) {
   return (
     <section
       id="mail-reader"
@@ -26,7 +22,7 @@ export function MailReader({
           </h2>
           <div className="mt-4 grid grid-cols-[2.5rem_minmax(0,1fr)] items-start gap-x-3 gap-y-1 border-b pb-4 @min-[40rem]/reader:grid-cols-[2.5rem_minmax(0,1fr)_auto]">
             <Avatar size="lg" aria-hidden="true">
-              <AvatarFallback>{message.sender.name.slice(0, 1)}</AvatarFallback>
+              <AvatarFallback>{Array.from(message.sender.name || message.sender.email)[0]}</AvatarFallback>
             </Avatar>
             <address className="min-w-0 text-sm leading-6 not-italic">
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -36,34 +32,42 @@ export function MailReader({
                 </span>
               </div>
               <span className="mt-1 block text-xs leading-5 text-muted-foreground">
-                收件人：{message.recipient.name} &lt;{message.recipient.email}&gt;
+                收件人：{message.recipient.name} &lt;{message.recipient.email}
+                &gt;
               </span>
             </address>
-            <time dateTime={message.timestamp} className="col-start-2 min-w-0 justify-self-end text-right text-xs leading-5 text-muted-foreground tabular-nums @min-[40rem]/reader:col-start-3 @min-[40rem]/reader:row-start-1 @min-[40rem]/reader:max-w-56">
+            <time
+              dateTime={message.timestamp}
+              className="col-start-2 min-w-0 justify-self-end text-right text-xs leading-5 text-muted-foreground tabular-nums @min-[40rem]/reader:col-start-3 @min-[40rem]/reader:row-start-1 @min-[40rem]/reader:max-w-56"
+            >
               {message.displayDate}
             </time>
           </div>
-          <div className="space-y-5 pt-6 text-base leading-[1.75]">
+          <div className="max-w-[75ch] space-y-5 pt-6 text-base leading-[1.75]">
             {message.body.map((paragraph, index) => (
-              <p key={index}>{paragraph}</p>
+              <p key={index} className="whitespace-pre-wrap">{paragraph}</p>
             ))}
           </div>
           {message.links && (
             <div className="mt-6 space-y-3 text-sm leading-6">
-              {message.links.map((link) => (
-                <p key={link.href}>
-                  <span className="mb-1 block text-muted-foreground">{link.label}</span>
-                  <a
-                    href={link.href}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="rounded-sm underline decoration-primary underline-offset-4 transition-colors duration-150 hover:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
-                  >
-                    {link.href}
-                    <span className="sr-only">（在新标签页打开）</span>
-                  </a>
-                </p>
-              ))}
+              {message.links
+                .filter((link) => /^https?:\/\//i.test(link.href))
+                .map((link) => (
+                  <p key={link.href}>
+                    <span className="mb-1 block text-muted-foreground">
+                      {link.label}
+                    </span>
+                    <a
+                      href={link.href}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="rounded-sm underline decoration-primary underline-offset-4 transition-colors duration-150 hover:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
+                    >
+                      {link.href}
+                      <span className="sr-only">（在新标签页打开）</span>
+                    </a>
+                  </p>
+                ))}
             </div>
           )}
           {message.attachments && (
@@ -73,10 +77,17 @@ export function MailReader({
                 附件 · {message.attachments.length}
               </h3>
               <ul className="mt-3 space-y-3">
-                {message.attachments.map((attachment) => (
-                  <li key={attachment.name} className="min-w-0 rounded-lg bg-muted/60 px-3 py-3">
-                    <p className="text-sm leading-6 [overflow-wrap:anywhere]">{attachment.name}</p>
-                    <p className="mt-1 text-xs text-muted-foreground tabular-nums">PDF · {attachment.size}</p>
+                {message.attachments.map((attachment, index) => (
+                  <li
+                    key={`${attachment.name}-${index}`}
+                    className="min-w-0 rounded-lg bg-muted/60 px-3 py-3"
+                  >
+                    <p className="text-sm leading-6 [overflow-wrap:anywhere]">
+                      {attachment.name}
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+                      PDF · {attachment.size}
+                    </p>
                   </li>
                 ))}
               </ul>

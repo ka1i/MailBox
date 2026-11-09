@@ -1,14 +1,14 @@
 # Mailbox
 
-中文邮箱工作台，基于 Next.js、TypeScript、Tailwind CSS、shadcn/ui、Prisma 和 SQLite。
+用于集中查看和整理多个邮箱的中文邮箱工作台，基于 Next.js、TypeScript、Tailwind CSS、shadcn/ui、Prisma 和 SQLite。
 
 ## 功能与限制
 
-- 三栏工作台，支持鼠标与键盘切换邮件，列表与正文独立滚动。
+- 多邮箱三栏工作台，支持搜索、未读筛选、星标、分页及本地邮件整理；当前视图保留在 URL 中。
 - 支持本地账户登录，以及浅色、深色和系统主题。
 - 导航可收起；邮件工作台最小宽度为 1024px。
 
-当前尚未接入邮件数据，搜索、邮箱切换和邮件操作尚未启用。
+尚未连接真实邮箱，邮件操作只修改本地数据。暂不支持发送、回复、转发、附件下载、标签管理和后台自动收信。
 
 ## 本地开发
 
@@ -17,12 +17,13 @@
 ```bash
 npm ci
 cp .env.example .env.local
-npm run db:generate
 npm run db:migrate
 npm run dev
 ```
 
 访问 `http://localhost:3000`，首次使用时创建账户，之后通过登录页进入；首次设置完成后注册入口关闭。Mailbox 登录账户与添加的邮箱账户相互独立。
+
+首次设置不会创建邮箱或邮件。
 
 ## 环境配置
 
@@ -44,10 +45,12 @@ npm test
 npm run build
 ```
 
-请求测试依赖上述生产构建：
+请求和浏览器测试依赖上述生产构建。首次运行浏览器测试前安装 Chromium：
 
 ```bash
 npm run test:e2e
+npx playwright install chromium --only-shell
+npm run test:browser
 ```
 
 ## 生产运行

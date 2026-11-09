@@ -130,7 +130,11 @@
 
 @media (forced-colors: none) {
   .mailbox-scrollbar {
-    --mailbox-scrollbar-thumb: color-mix(in oklab, var(--muted-foreground) 80%, transparent);
+    --mailbox-scrollbar-thumb: color-mix(
+      in oklab,
+      var(--muted-foreground) 80%,
+      transparent
+    );
 
     scrollbar-width: thin;
     scrollbar-color: var(--mailbox-scrollbar-thumb) transparent;

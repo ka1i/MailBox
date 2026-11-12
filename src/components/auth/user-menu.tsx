@@ -92,7 +92,7 @@ export function UserMenu({
             </span>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
-          <DropdownMenuItem disabled>
+          <DropdownMenuItem render={<Link href="/settings/account" />}>
             <CircleUserRound aria-hidden="true" />
             账户设置
           </DropdownMenuItem>

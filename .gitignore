@@ -34,12 +34,13 @@ yarn-error.log*
 .env*
 !.env.example
 
-# local database and generated Prisma client
+# local database, encryption key and generated Prisma client
 /data/
 *.db
 *.db-shm
 *.db-wal
 *.db-journal
+encryption.key
 /src/generated/prisma/
 
 # vercel

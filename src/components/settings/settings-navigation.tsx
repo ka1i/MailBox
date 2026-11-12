@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowLeft, Mail } from "lucide-react";
+import { ArrowLeft, CircleUserRound, Mail } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 const items = [
+  { href: "/settings/account", label: "账户与安全", icon: CircleUserRound },
   { href: "/settings/mailboxes", label: "邮箱管理", icon: Mail },
 ];
 

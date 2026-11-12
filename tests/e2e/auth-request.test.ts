@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { test } from "node:test";
+import { dirname, join } from "node:path";
+import { TOTP } from "otpauth";
 import { AuthService } from "../../src/lib/auth/service";
+import { AccountService } from "../../src/lib/auth/account-service";
 import { testDatabase } from "../helpers/database";
 import { startTestServer } from "../helpers/test-server";
 
@@ -289,13 +292,26 @@ test(
         body: JSON.stringify(args),
       });
     }
-    const authService = new AuthService(db);
+    const key = Buffer.alloc(32, 8);
+    await writeFile(join(dirname(url.slice(5)), "encryption.key"), key, {
+      mode: 0o600,
+    });
+    const authService = new AuthService(
+      db,
+      () => new Date(),
+      () => key,
+    );
+    const accountService = new AccountService(
+      db,
+      () => new Date(),
+      () => key,
+    );
     const fresh = await authService.login(
       credentials.username,
       credentials.password,
     );
     assert.ok(fresh);
-    const activeCookie = `mailbox_session=${fresh.token}`;
+    let activeCookie = `mailbox_session=${fresh.token}`;
     const message = await db.message.findFirstOrThrow({
       where: { mailbox: { userId: account.id } },
     });
@@ -327,6 +343,10 @@ test(
       await starredPage.text(),
       new RegExp(message.subject.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
     );
+    const settings = await fetch(`${origin}/settings/account`, {
+      headers: { cookie: activeCookie },
+    });
+    assert.match(await settings.text(), /账户与安全/);
     const other = await db.user.create({
       data: {
         username: "Other",
@@ -342,6 +362,47 @@ test(
       { headers: { cookie: activeCookie } },
     );
     assert.doesNotMatch(await foreignRead.text(), /other@example.com/);
+    const enrollment = await accountService.beginEnrollment(
+      fresh.token,
+      credentials.password,
+    );
+    const { codes } = await accountService.confirmEnrollment(
+      fresh.token,
+      new TOTP({ secret: enrollment.secret }).generate(),
+    );
+    const partial = await submitForm(origin, "/login", credentials);
+    assert.equal(partial.headers.get("location"), "/login/verify");
+    const challengeCookie = partial.headers
+      .get("set-cookie")
+      ?.match(/mailbox_login_challenge=([^;]+)/)?.[0];
+    assert.ok(challengeCookie);
+    await expectRedirect(
+      await fetch(`${origin}/inbox`, {
+        headers: { cookie: challengeCookie },
+        redirect: "manual",
+      }),
+      "/login",
+    );
+    const verify = await submitForm(
+      origin,
+      "/login/verify",
+      { code: codes[0], recovery: "on" },
+      { cookie: challengeCookie },
+    );
+    assert.equal(verify.status, 303);
+    assert.equal(verify.headers.get("location"), "/inbox");
+    assert.match(verify.headers.get("set-cookie") || "", /mailbox_session=/);
+    assert.equal(
+      await db.recoveryCode.count({ where: { userId: account.id } }),
+      9,
+    );
+    activeCookie = verify.headers
+      .get("set-cookie")!
+      .match(/mailbox_session=([^;]+)/)![0];
+    await expectRedirect(
+      await fetch(`${origin}/settings/account`, { redirect: "manual" }),
+      "/login",
+    );
     assert.doesNotMatch(
       getOutput(),
       /unstable value|blocking-prerender-current-time|outside of.*Suspense/,

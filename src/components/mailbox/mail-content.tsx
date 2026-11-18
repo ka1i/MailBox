@@ -1,6 +1,7 @@
 "use client";
 import { MailList } from "./mail-list";
 import { MailReader } from "./mail-reader";
+import { PaneResizer } from "./pane-resizer";
 import type { MailQuery, WorkspaceData } from "@/lib/mail/types";
 export function MailContent({
   data,
@@ -27,6 +28,7 @@ export function MailContent({
         pending={pending}
         navigate={navigate}
       />
+      <PaneResizer panel="list" />
       {data.selectedMessage ? (
         <MailReader
           key={data.selectedMessage.id}

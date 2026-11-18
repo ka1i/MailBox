@@ -181,3 +181,11 @@
     scroll-behavior: auto !important;
   }
 }
+
+.mailbox-main {
+  --mail-list-width: clamp(
+    280px,
+    var(--preferred-list-width, 360px),
+    calc(100cqw - 364px)
+  );
+}

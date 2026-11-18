@@ -1,5 +1,5 @@
 "use client";
-import { useOptimistic, useState, useTransition } from "react";
+import { useOptimistic, useState, useTransition, type CSSProperties } from "react";
 import { unstable_rethrow, useRouter } from "next/navigation";
 import Link from "next/link";
 import { MailboxNavigation } from "./mailbox-navigation";
@@ -7,6 +7,7 @@ import { MailboxHeader } from "./mailbox-header";
 import { MailContent } from "./mail-content";
 import {
   MailboxNavigationProvider,
+  useMailboxNavigation,
 } from "./navigation-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -21,7 +22,7 @@ export function MailboxWorkspace(props: {
 }) {
   return (
     <TooltipProvider delay={200}>
-      <MailboxNavigationProvider>
+      <MailboxNavigationProvider userId={props.user.id}>
         <Workspace {...props} />
       </MailboxNavigationProvider>
     </TooltipProvider>
@@ -39,6 +40,7 @@ function Workspace({ user, data }: { user: AuthUser; data: WorkspaceData }) {
   const view = inboxUrl(data, { message: data.selectedMessage?.id });
   const [error, setError] = useState<{ view: string; text: string } | null>(null);
   if (error && error.view !== view) setError(null);
+  const { listWidth, navigationWidth } = useMailboxNavigation();
   function navigate(changes: MailQuery) {
     setError(null);
     startTransition(() => {
@@ -64,7 +66,13 @@ function Workspace({ user, data }: { user: AuthUser; data: WorkspaceData }) {
   return (
     <div className="flex h-dvh w-full overflow-x-auto overflow-y-hidden">
       <div
-        className="mailbox-workspace relative flex min-h-0 min-w-[1024px] flex-1 bg-background text-foreground [--mail-list-width:22.5rem]"
+        style={
+          {
+            "--preferred-list-width": `${listWidth}px`,
+            "--navigation-width": `${navigationWidth}px`,
+          } as CSSProperties
+        }
+        className="mailbox-workspace relative flex min-h-0 min-w-[1024px] flex-1 bg-background text-foreground"
       >
         <a
           href="#main-content"

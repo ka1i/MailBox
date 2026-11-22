@@ -23,13 +23,22 @@ type MailMessageHeader = {
 export type MailMessageSummary = MailMessageHeader & {
   attachmentCount: number;
 };
+export type MailAttachment = {
+  name: string;
+  size: string;
+  contentType?: string;
+  sizeBytes?: number;
+};
 export type MailMessage = MailMessageHeader & {
   recipient: MailAddress;
+  to?: MailAddress[];
+  cc?: MailAddress[];
+  bodyTruncated?: boolean;
   displayDate: string;
   folder: StorageFolderKind;
   body: string[];
   links?: { label: string; href: string }[];
-  attachments?: { name: string; size: string }[];
+  attachments?: MailAttachment[];
 };
 export type MailFolder = {
   id: FolderKind;

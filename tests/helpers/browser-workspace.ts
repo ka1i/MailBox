@@ -6,7 +6,7 @@ import { SESSION_COOKIE_NAME } from "../../src/lib/auth/session";
 import { testDatabase } from "./database";
 import { startTestServer } from "./test-server";
 
-export async function browserWorkspace(t: TestContext) {
+export async function browserWorkspace(t: TestContext, options: { childEnv?: Partial<NodeJS.ProcessEnv>; authenticate?: boolean } = {}) {
   const { db, url } = await testDatabase(t);
   const auth = new AuthService(db);
   const password = "temporary browser test password";
@@ -14,13 +14,13 @@ export async function browserWorkspace(t: TestContext) {
   const session = await auth.login(user.username, password);
   assert.ok(session);
 
-  const { origin } = await startTestServer(t, url);
+  const { origin, getOutput } = await startTestServer(t, url, options.childEnv);
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const context = await browser.newContext({
     viewport: { width: 1440, height: 850 },
   });
-  await context.addCookies([
+  if (options.authenticate !== false) await context.addCookies([
     {
       name: SESSION_COOKIE_NAME,
       value: session.token,
@@ -30,5 +30,5 @@ export async function browserWorkspace(t: TestContext) {
     },
   ]);
   const page = await context.newPage();
-  return { page, db, user, password, origin };
+  return { page, db, user, password, origin, getOutput };
 }

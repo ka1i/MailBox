@@ -1,0 +1,116 @@
+import { randomUUID } from "node:crypto";
+import { type ImapConnection, type PrismaClient } from "@/generated/prisma/client";
+import { loadEncryptionKey, type EncryptionKey } from "@/lib/auth/encryption";
+import { ImapConfigurationError, parseAllowedImapHosts, validateImapConnectionInput } from "./config";
+import { encryptImapCredential } from "./credentials";
+import { ImapTransportError } from "./transport";
+import type { AllowedImapHosts, ConnectionSummary, ImapConnectionInput, ImapErrorCode, ImapTransport, ImapTransportInput } from "./types";
+
+export class ImapServiceError extends Error {
+  constructor(readonly code: ImapErrorCode | "not_found" | "configuration_changed") {
+    super(code);
+    this.name = "ImapServiceError";
+  }
+}
+
+const errorCodes: readonly string[] = ["authentication", "connection", "tls", "timeout", "invalid_configuration", "credential_unavailable", "database"];
+function summary(row: ImapConnection): ConnectionSummary {
+  return { id: row.id, mailboxId: row.mailboxId, host: row.host, login: row.login, configVersion: row.configVersion,
+    connected: row.encryptedCredential !== null, lastSuccessAt: row.lastSuccessAt?.toISOString() ?? null,
+    lastErrorCode: row.lastErrorCode && errorCodes.includes(row.lastErrorCode) ? row.lastErrorCode as ImapErrorCode : null };
+}
+
+/** Domain operations require an authenticated user ID supplied by the server boundary. */
+export class ImapConnectionService {
+  constructor(
+    private db: PrismaClient,
+    private transport: ImapTransport,
+    private key: EncryptionKey = loadEncryptionKey,
+    private allowedHosts: AllowedImapHosts = () => parseAllowedImapHosts(process.env.IMAP_ALLOWED_HOSTS),
+  ) {}
+
+  private async database<T>(work: () => Promise<T>): Promise<T> {
+    try { return await work(); }
+    catch (error) { if (error instanceof ImapServiceError) throw error; throw new ImapServiceError("database"); }
+  }
+
+  private validate(input: ImapConnectionInput) {
+    try { return validateImapConnectionInput(input, this.allowedHosts()); }
+    catch { throw new ImapServiceError("invalid_configuration"); }
+  }
+
+  private async verify(input: ImapTransportInput) {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => { controller.abort(); reject(new ImapTransportError("timeout")); }, 20_000);
+    });
+    try {
+      const opening = this.transport.open(input, controller.signal);
+      // A transport resolving after cancellation must not leave a session behind.
+      void opening.then((session) => { if (controller.signal.aborted) void session.close().catch(() => {}); }, () => {});
+      const session = await Promise.race([opening, timeout]);
+      await Promise.race([session.close(), timeout]);
+    } catch (error) {
+      throw new ImapServiceError(error instanceof ImapTransportError ? error.code : error instanceof ImapConfigurationError ? "invalid_configuration" : "connection");
+    } finally { clearTimeout(timer!); controller.abort(); }
+  }
+
+  async test(userId: string, mailboxId: string, input: ImapConnectionInput): Promise<void> {
+    const mailbox = await this.database(() => this.db.mailbox.findFirst({ where: { id: mailboxId, userId } }));
+    if (!mailbox) throw new ImapServiceError("not_found");
+    await this.verify(this.validate(input));
+  }
+
+  async save(userId: string, mailboxId: string, input: ImapConnectionInput): Promise<ConnectionSummary> {
+    const mailbox = await this.database(() => this.db.mailbox.findFirst({ where: { id: mailboxId, userId }, include: { imapConnection: true } }));
+    if (!mailbox) throw new ImapServiceError("not_found");
+    const value = this.validate(input);
+    const existing = mailbox.imapConnection;
+    if (existing && (existing.host !== value.host || existing.login !== value.login)) throw new ImapServiceError("configuration_changed");
+    return this.persist(userId, mailboxId, existing, value);
+  }
+
+  async replaceCredential(userId: string, connectionId: string, password: string): Promise<ConnectionSummary> {
+    const existing = await this.database(() => this.db.imapConnection.findFirst({ where: { id: connectionId, mailbox: { userId } } }));
+    if (!existing) throw new ImapServiceError("not_found");
+    return this.persist(userId, existing.mailboxId, existing, this.validate({ host: existing.host, login: existing.login, password }));
+  }
+
+  private async persist(userId: string, mailboxId: string, existing: ImapConnection | null, value: ImapConnectionInput) {
+    await this.verify(value);
+    const id = existing?.id ?? randomUUID();
+    let encryptedCredential: string;
+    try { encryptedCredential = encryptImapCredential(value.password, this.key(), { userId, connectionId: id }); }
+    catch { throw new ImapServiceError("credential_unavailable"); }
+    return this.storeConnection(userId, mailboxId, existing, value, id, encryptedCredential);
+  }
+
+  private async storeConnection(userId: string, mailboxId: string, existing: ImapConnection | null, value: {host: string; login: string}, id: string, encryptedCredential: string) {
+    return this.database(() => this.db.$transaction(async (tx) => {
+      const owner = await tx.user.updateMany({ where: { id: userId }, data: { id: userId } });
+      if (!owner.count) throw new ImapServiceError("not_found");
+      if (existing) {
+        const changed = await tx.imapConnection.updateMany({ where: { id, mailboxId, mailbox: { userId }, configVersion: existing.configVersion, host: existing.host, login: existing.login },
+          data: { encryptedCredential, configVersion: { increment: 1 }, leaseToken: null, leaseExpiresAt: null, lastErrorCode: null } });
+        if (!changed.count) throw new ImapServiceError("configuration_changed");
+      } else {
+        // Obtain the write lock before checking the one-connection-per-mailbox invariant.
+        const owned = await tx.mailbox.updateMany({ where: { id: mailboxId, userId }, data: { id: mailboxId } });
+        if (!owned.count || await tx.imapConnection.findUnique({ where: { mailboxId } })) throw new ImapServiceError("configuration_changed");
+        await tx.imapConnection.create({ data: { id, mailboxId, host: value.host, login: value.login, encryptedCredential } });
+      }
+      return summary(await tx.imapConnection.findUniqueOrThrow({ where: { id } }));
+    }, { maxWait: 1000, timeout: 3000 }));
+  }
+
+  async disconnect(userId: string, connectionId: string): Promise<void> {
+    const changed = await this.database(() => this.db.imapConnection.updateMany({ where: { id: connectionId, mailbox: { userId } },
+      data: { encryptedCredential: null, configVersion: { increment: 1 }, leaseToken: null, leaseExpiresAt: null, lastErrorCode: null } }));
+    if (!changed.count) throw new ImapServiceError("not_found");
+  }
+
+  async list(userId: string): Promise<ConnectionSummary[]> {
+    return (await this.database(() => this.db.imapConnection.findMany({ where: { mailbox: { userId } }, orderBy: { createdAt: "asc" } }))).map(summary);
+  }
+}

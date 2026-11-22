@@ -4,6 +4,15 @@ import { domainToASCII } from "node:url";
 export const mailboxAddressNormalizationVersion = 1;
 const normalizationTransactionTimeoutMs = 60_000;
 
+export class MailboxImapConnectionConflictError extends Error {
+  readonly code = "imap_connection_conflict";
+
+  constructor() {
+    super("Cannot merge mailboxes with multiple IMAP connections; manual resolution is required.");
+    this.name = "MailboxImapConnectionConflictError";
+  }
+}
+
 export function normalizeMailboxAddress(address: string): string {
   return address.trim().toLowerCase();
 }
@@ -38,6 +47,7 @@ async function normalizeUserMailboxes(tx: Prisma.TransactionClient, userId: stri
   const mailboxes = await tx.mailbox.findMany({
     where: { userId },
     orderBy: { id: "asc" },
+    include: { imapConnection: { select: { id: true } } },
   });
   if (mailboxes.every((mailbox) => mailbox.addressNormalizationVersion >= mailboxAddressNormalizationVersion)) return;
 
@@ -56,10 +66,17 @@ async function normalizeUserMailboxes(tx: Prisma.TransactionClient, userId: stri
     // Preserve the oldest mailbox ID, then its name or the oldest nonempty alias name.
     const primary = group[0];
     if (group.length > 1) {
+      if (group.filter((mailbox) => mailbox.imapConnection !== null).length > 1) {
+        throw new MailboxImapConnectionConflictError();
+      }
       const destinations = new Map(
         (await tx.folder.findMany({ where: { mailboxId: primary.id } })).map((folder) => [folder.kind, folder.id]),
       );
       for (const alias of group.slice(1)) {
+        if (alias.imapConnection) {
+          // Owner and connection IDs are stable, preserving the credential AAD and remote identities.
+          await tx.$executeRaw`UPDATE "ImapConnection" SET "mailboxId" = ${primary.id} WHERE "id" = ${alias.imapConnection.id}`;
+        }
         // Copies can have different contents or states. Preserve all of them, while
         // the earliest mailbox containing each source key owns future import matching.
         await tx.$executeRaw`

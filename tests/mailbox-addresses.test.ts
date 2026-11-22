@@ -184,3 +184,48 @@ test("Prisma deploy preserves old rows until the shared Unicode data migration r
   assert.deepEqual(await db.mailbox.findMany(), beforeRepeat);
   assert.deepEqual(await db.$queryRawUnsafe("PRAGMA foreign_key_check"), []);
 });
+
+for (const connectedMailbox of ["primary", "alias"] as const) {
+  test(`mailbox normalization preserves a connection on the ${connectedMailbox} and its import identities`, async (t) => {
+    const { db, user, primary, alias } = await legacyFixture(t);
+    assert.ok(db.imapConnection, "IMAP connections must survive mailbox normalization");
+    const { encryptImapCredential, decryptImapCredential } = await import("../src/lib/imap/credentials");
+    const owner = { userId: user.id, connectionId: "preserved-connection" };
+    const encryptedCredential = encryptImapCredential("test-authorization-code", Buffer.alloc(32, 1), owner);
+    const connection = await db.imapConnection.create({ data: { id: owner.connectionId, mailboxId: connectedMailbox === "primary" ? primary.id : alias.id, host: "imap.example.com", login: "Original@Example.com", encryptedCredential } });
+    const state = await db.imapFolderState.create({ data: { connectionId: connection.id, uidValidity: "123", lastUid: BigInt(2) } });
+    await db.imapImport.createMany({ data: [
+      { connectionId: connection.id, folderPath: "INBOX", uidValidity: "123", uid: BigInt(1), messageId: "alias-unique" },
+      { connectionId: connection.id, folderPath: "INBOX", uidValidity: "123", uid: BigInt(2), skipReason: "too_large" },
+    ] });
+    const identities = await db.imapImport.findMany({ orderBy: { uid: "asc" } });
+    await normalizeMailboxAddresses(db, user.id);
+    assert.deepEqual(await db.imapConnection.findUniqueOrThrow({ where: { id: connection.id } }), { ...connection, mailboxId: primary.id });
+    assert.deepEqual(await db.imapFolderState.findFirstOrThrow(), state);
+    assert.deepEqual(await db.imapImport.findMany({ orderBy: { uid: "asc" } }), identities);
+    const moved = await db.imapConnection.findFirstOrThrow();
+    assert.equal(decryptImapCredential(moved.encryptedCredential!, Buffer.alloc(32, 1), owner), "test-authorization-code");
+    assert.deepEqual(await db.$queryRawUnsafe("PRAGMA foreign_key_check"), []);
+  });
+}
+
+test("multiple connected aliases roll back the entire user's normalization", async (t) => {
+  const { db, user, primary, alias } = await legacyFixture(t);
+  assert.ok(db.imapConnection, "connected aliases must block normalization");
+  // This separate group would normalize before the conflicting pair if conflict detection were late.
+  await db.mailbox.create({ data: { id: "first-group", userId: user.id, address: " BEFORE@example.com ", createdAt: new Date("2020-01-01") } });
+  for (const mailbox of [primary, alias]) {
+    await db.imapConnection.create({ data: { mailboxId: mailbox.id, host: "imap.example.com", login: mailbox.id } });
+  }
+  const before = {
+    mailboxes: await db.mailbox.findMany({ orderBy: { id: "asc" } }),
+    folders: await db.folder.findMany({ orderBy: { id: "asc" } }),
+    messages: await db.message.findMany({ orderBy: { id: "asc" } }),
+    connections: await db.imapConnection.findMany({ orderBy: { id: "asc" } }),
+  };
+  await assert.rejects(normalizeMailboxAddresses(db, user.id), { code: "imap_connection_conflict" });
+  assert.deepEqual(await db.mailbox.findMany({ orderBy: { id: "asc" } }), before.mailboxes);
+  assert.deepEqual(await db.folder.findMany({ orderBy: { id: "asc" } }), before.folders);
+  assert.deepEqual(await db.message.findMany({ orderBy: { id: "asc" } }), before.messages);
+  assert.deepEqual(await db.imapConnection.findMany({ orderBy: { id: "asc" } }), before.connections);
+});

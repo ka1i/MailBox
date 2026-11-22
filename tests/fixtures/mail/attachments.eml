@@ -1,0 +1,23 @@
+From: sender@example.com
+To: reader@example.com
+Subject: Files
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary=files
+
+--files
+Content-Type: text/plain; charset=UTF-8
+
+See attached.
+--files
+Content-Type: image/png
+Content-Disposition: attachment; filename="pixel.png"
+Content-Transfer-Encoding: base64
+
+aGVsbG8=
+--files
+Content-Type: text/csv
+Content-Disposition: attachment; filename="data.csv"
+Content-Transfer-Encoding: base64
+
+YSxiCg==
+--files--

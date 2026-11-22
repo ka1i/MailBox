@@ -52,6 +52,7 @@ model Mailbox {
   user                        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   folders                     Folder[]
   messages                    Message[]
+  imapConnection              ImapConnection?
 
   @@unique([userId, address])
   @@index([addressNormalizationVersion, userId])
@@ -80,6 +81,9 @@ model Message {
   subject           String
   preview           String
   body              Json
+  to                Json?
+  cc                Json?
+  bodyTruncated     Boolean  @default(false)
   links             Json?
   attachments       Json?
   receivedAt        DateTime
@@ -90,9 +94,53 @@ model Message {
   updatedAt         DateTime @updatedAt
   mailbox           Mailbox  @relation(fields: [mailboxId], references: [id], onDelete: Cascade)
   folder            Folder   @relation(fields: [folderId, mailboxId], references: [id, mailboxId], onDelete: Cascade)
+  imapImport        ImapImport?
 
   @@unique([mailboxId, sourceKey])
   @@index([mailboxId, folderId, receivedAt, id])
+}
+
+model ImapConnection {
+  id                  String            @id @default(cuid())
+  mailboxId           String            @unique
+  host                String
+  login               String
+  encryptedCredential String?
+  configVersion       Int               @default(1)
+  lastSuccessAt       DateTime?
+  lastErrorCode       String?
+  leaseToken          String?
+  leaseExpiresAt      DateTime?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  mailbox             Mailbox           @relation(fields: [mailboxId], references: [id], onDelete: Cascade)
+  folderStates        ImapFolderState[]
+  imports             ImapImport[]
+}
+
+model ImapFolderState {
+  connectionId       String
+  folderPath         String         @default("INBOX")
+  uidValidity        String?
+  // BigInt preserves the full unsigned 32-bit protocol range through Prisma.
+  lastUid            BigInt         @default(0)
+  pendingUidValidity String?
+  connection         ImapConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  @@id([connectionId, folderPath])
+}
+
+model ImapImport {
+  connectionId String
+  folderPath   String
+  uidValidity  String
+  uid          BigInt
+  messageId    String?        @unique
+  skipReason   String?
+  connection   ImapConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  message      Message?       @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@id([connectionId, folderPath, uidValidity, uid])
 }
 
 model LoginChallenge {

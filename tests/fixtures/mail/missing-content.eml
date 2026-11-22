@@ -1,0 +1,5 @@
+From: sender@example.com
+To: reader@example.com
+Content-Type: multipart/mixed; boundary=empty
+
+--empty--

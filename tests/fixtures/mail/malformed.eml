@@ -1,0 +1,9 @@
+X-Unknown-Header without a colon
+Subject: Recovered
+Content-Type: multipart/mixed; boundary=broken
+
+--broken
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: quoted-printable
+
+Recovered =E4=B8=AD=E6=96=87

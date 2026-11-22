@@ -32,9 +32,9 @@ export function MailReader({ message }: { message: MailMessage }) {
                 </span>
               </div>
               <span className="mt-1 block text-xs leading-5 text-muted-foreground">
-                收件人：{message.recipient.name} &lt;{message.recipient.email}
-                &gt;
+                收件人：{(message.to?.length ? message.to : [message.recipient]).map((recipient) => `${recipient.name} <${recipient.email}>`).join("，")}
               </span>
+              {!!message.cc?.length && <span className="mt-1 block text-xs leading-5 text-muted-foreground">抄送：{message.cc.map((recipient) => `${recipient.name} <${recipient.email}>`).join("，")}</span>}
             </address>
             <time
               dateTime={message.timestamp}
@@ -43,6 +43,7 @@ export function MailReader({ message }: { message: MailMessage }) {
               {message.displayDate}
             </time>
           </div>
+          {message.bodyTruncated && <p role="note" className="mt-5 rounded-md border p-3 text-sm text-muted-foreground">正文过长，以下内容已截断。请在原邮箱中查看完整邮件。</p>}
           <div className="max-w-[75ch] space-y-5 pt-6 text-base leading-[1.75]">
             {message.body.map((paragraph, index) => (
               <p key={index} className="whitespace-pre-wrap">{paragraph}</p>
@@ -86,7 +87,7 @@ export function MailReader({ message }: { message: MailMessage }) {
                       {attachment.name}
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-                      PDF · {attachment.size}
+                      {attachment.contentType || "未知类型"} · {attachment.size}
                     </p>
                   </li>
                 ))}

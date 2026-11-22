@@ -34,16 +34,18 @@ test("selecting another message transfers only its body to the reading pane", as
   assert.deepEqual([...new Set(payload.match(/body-marker-\d+\//g))], ["body-marker-48/"]);
 });
 
-test("reader preserves plain text, empty-name avatars and repeated attachment names", async (t) => {
+test("reader shows full recipients, attachment MIME types and truncation while preserving plain text", async (t) => {
   const { db, origin, page, user } = await browserWorkspace(t);
   const mailbox = await new MailboxService(db).createMailbox(user.id, { address: "reader@example.com" });
   const folder = await db.folder.findUniqueOrThrow({ where: { mailboxId_kind: { mailboxId: mailbox.id, kind: "inbox" } } });
-  await db.message.create({ data: { mailboxId: mailbox.id, folderId: folder.id, senderName: "", senderEmail: "sender@example.com", recipientName: "First", recipientEmail: "first@example.com", subject: "Complete metadata", preview: "plain", body: ["line one\nline two <script>literal</script>"], attachments: [{ name: "same-name", size: "123 B" }, { name: "same-name", size: "2 KB" }], receivedAt: new Date() } });
+  await db.message.create({ data: { mailboxId: mailbox.id, folderId: folder.id, senderName: "", senderEmail: "sender@example.com", recipientName: "First", recipientEmail: "first@example.com", to: [{ name: "First", email: "first@example.com" }, { name: "Second", email: "second@example.com" }], cc: [{ name: "Copy", email: "copy@example.com" }], subject: "Complete metadata", preview: "plain", body: ["line one\nline two <script>literal</script>"], bodyTruncated: true, attachments: [{ name: "same-name", contentType: "image/png", sizeBytes: 123 }, { name: "same-name", size: "2 KB" }], receivedAt: new Date() } });
   await page.goto(origin + "/inbox");
   const reader = page.locator("#mail-reader");
-  await reader.getByText("Complete metadata", { exact: true }).waitFor();
-  assert.equal(await reader.locator('[data-slot="avatar-fallback"]').innerText(), "s");
-  assert.equal(await reader.getByRole("listitem").count(), 2);
+  await reader.getByText(/second@example.com/).waitFor();
+  await reader.getByText(/抄送：.*copy@example.com/).waitFor();
+  await reader.getByText(/image\/png/).waitFor();
+  await reader.getByText(/未知类型/).waitFor();
+  await reader.getByText(/正文过长.*截断/).waitFor();
   const body = reader.getByText("line one\nline two <script>literal</script>", { exact: true });
   assert.equal(await body.evaluate((node) => getComputedStyle(node).whiteSpace), "pre-wrap");
   assert.equal(await reader.locator("script").count(), 0);

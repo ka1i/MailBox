@@ -14,7 +14,7 @@ async function availablePort() {
   return address.port;
 }
 
-export async function startTestServer(t: TestContext, databaseUrl: string) {
+export async function startTestServer(t: TestContext, databaseUrl: string, childEnv: Partial<NodeJS.ProcessEnv> = {}) {
   const origin = `http://127.0.0.1:${await availablePort()}`;
   const server = spawn(
     process.execPath,
@@ -29,6 +29,7 @@ export async function startTestServer(t: TestContext, databaseUrl: string) {
     {
       env: {
         ...process.env,
+        ...childEnv,
         APP_URL: origin,
         DATABASE_URL: databaseUrl,
         NODE_ENV: "production",

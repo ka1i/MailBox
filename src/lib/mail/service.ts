@@ -1,8 +1,8 @@
 import { Prisma, type PrismaClient, type Message } from "@/generated/prisma/client";
 import {
   isValidMailboxAddress,
-  mailboxAddressNormalizationVersion,
   normalizeMailboxAddress,
+  mailboxAddressNormalizationVersion,
   normalizeMailboxAddresses,
 } from "./mailbox-addresses";
 import {
@@ -12,6 +12,8 @@ import {
   type MailQuery,
   type MessagePatch,
   type MailMessage,
+  type MailAddress,
+  type MailAttachment,
   type WorkspaceData,
   type StorageFolderKind,
 } from "./types";
@@ -73,10 +75,35 @@ function toMessageHeader(message: HeaderRow) {
   };
 }
 
+function storedAddresses(value: unknown): MailAddress[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((entry): entry is MailAddress => entry !== null && typeof entry === "object" &&
+    typeof entry.name === "string" && typeof entry.email === "string");
+}
+
+function storedAttachments(value: unknown): MailAttachment[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return value.flatMap((entry) => {
+    if (entry === null || typeof entry !== "object" || typeof entry.name !== "string") return [];
+    const sizeBytes = typeof entry.sizeBytes === "number" && Number.isSafeInteger(entry.sizeBytes) && entry.sizeBytes >= 0
+      ? entry.sizeBytes : undefined;
+    const contentType = typeof entry.contentType === "string" ? entry.contentType : undefined;
+    const size = sizeBytes === undefined ? (typeof entry.size === "string" ? entry.size : "")
+      : sizeBytes < 1024 ? `${sizeBytes} B`
+      : sizeBytes < 1024 * 1024 ? `${Number((sizeBytes / 1024).toFixed(1))} KB`
+      : `${Number((sizeBytes / (1024 * 1024)).toFixed(1))} MB`;
+    return [{ name: entry.name, size, ...(contentType === undefined ? {} : { contentType }),
+      ...(sizeBytes === undefined ? {} : { sizeBytes }) }];
+  });
+}
+
 function toMessage(message: MessageRow): MailMessage {
   return {
     ...toMessageHeader(message),
     recipient: { name: message.recipientName, email: message.recipientEmail },
+    to: storedAddresses(message.to),
+    cc: storedAddresses(message.cc),
+    bodyTruncated: Boolean(message.bodyTruncated),
     displayDate: readerDate.format(message.receivedAt),
     folder: message.folderKind,
     body: Array.isArray(message.body)
@@ -85,9 +112,7 @@ function toMessage(message: MessageRow): MailMessage {
     links: Array.isArray(message.links)
       ? (message.links as MailMessage["links"])
       : undefined,
-    attachments: Array.isArray(message.attachments)
-      ? (message.attachments as MailMessage["attachments"])
-      : undefined,
+    attachments: storedAttachments(message.attachments),
   };
 }
 

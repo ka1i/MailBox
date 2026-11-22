@@ -1,0 +1,2 @@
+# Raw email fixtures must retain their wire-format line endings.
+tests/fixtures/mail/*.eml -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol

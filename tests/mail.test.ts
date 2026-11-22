@@ -333,3 +333,33 @@ test("pagination has stable ordering and invalid or oversized query values are b
   );
   await assert.rejects(service.list(alice.id, { folder: "unknown" }));
 });
+
+test("message details default legacy metadata and normalize imported attachments without expanding list summaries", async (t) => {
+  const { db, alice, service } = await fixture(t);
+  const mailbox = await service.createMailbox(alice.id, { address: "reader@example.com" });
+  const folder = await db.folder.findFirstOrThrow({ where: { mailboxId: mailbox.id, kind: "inbox" } });
+  const message = await db.message.create({
+    data: {
+      mailboxId: mailbox.id, folderId: folder.id, senderName: "Sender", senderEmail: "sender@example.com",
+      recipientName: "Reader", recipientEmail: mailbox.address, subject: "Metadata", preview: "Text",
+      body: ["Text"], receivedAt: new Date("2026-12-01T00:00:00Z"),
+      attachments: [{ name: "archive.zip", contentType: "application/zip", sizeBytes: 2048 }],
+    },
+  });
+  const legacy = await service.list(alice.id, { message: message.id });
+  assert.deepEqual(legacy.selectedMessage?.to, []);
+  assert.deepEqual(legacy.selectedMessage?.cc, []);
+  assert.equal(legacy.selectedMessage?.bodyTruncated, false);
+  assert.deepEqual(legacy.selectedMessage?.attachments, [
+    { name: "archive.zip", contentType: "application/zip", sizeBytes: 2048, size: "2 KB" },
+  ]);
+  await db.message.update({ where: { id: message.id }, data: {
+    to: [{ name: "Reader", email: mailbox.address }, { name: "Other", email: "other@example.com" }],
+    cc: [{ name: "Copy", email: "copy@example.com" }], bodyTruncated: true,
+  } });
+  const detail = await service.list(alice.id, { message: message.id });
+  assert.deepEqual(detail.selectedMessage?.to, [{ name: "Reader", email: mailbox.address }, { name: "Other", email: "other@example.com" }]);
+  assert.deepEqual(detail.selectedMessage?.cc, [{ name: "Copy", email: "copy@example.com" }]);
+  assert.equal(detail.selectedMessage?.bodyTruncated, true);
+  assert.ok(detail.messages.every((row) => !("to" in row) && !("cc" in row) && !("bodyTruncated" in row)));
+});

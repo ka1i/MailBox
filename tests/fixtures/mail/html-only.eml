@@ -1,0 +1,7 @@
+From: sender@example.com
+To: reader@example.com
+Subject: HTML
+MIME-Version: 1.0
+Content-Type: text/html; charset=UTF-8
+
+<html><head><style>body { color: red }</style><script>globalThis.MIME_SCRIPT_EXECUTED = true</script></head><body><h1>Hello 世界</h1><p>Read <a href="https://tracking.invalid/secret">the update</a>.</p><img src="https://tracking.invalid/pixel" alt="Tracking secret"><img src="cid:logo"></body></html>

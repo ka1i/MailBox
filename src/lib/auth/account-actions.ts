@@ -160,41 +160,25 @@ export async function regenerateRecoveryCodesAction(
   }
 }
 type MailboxFormState = Pick<SettingsState, "success" | "error"> & {
-  draft?: { address: string; name: string };
+  draft?: { name: string };
 };
 
-export async function saveMailboxAction(
+export async function renameMailboxAction(
   _prev: MailboxFormState,
   data: FormData,
 ): Promise<MailboxFormState> {
   try {
     const { user } = await context();
-    const service = new MailboxService(getDatabase());
+    if (!(data instanceof FormData) || data.getAll("mailboxId").length !== 1 || data.getAll("name").length !== 1)
+      throw new AccountInputError("请检查邮箱和名称后重试。");
     const id = field(data, "mailboxId", 100);
-    const name = field(data, "name", 80);
-    if (id) await service.renameMailbox(user.id, id, name);
-    else
-      await service.createMailbox(user.id, {
-        address: field(data, "address"),
-        name,
-      });
+    if (!id.trim()) throw new AccountInputError("请选择要修改的邮箱。");
+    await new MailboxService(getDatabase()).renameMailbox(user.id, id, field(data, "name", 80));
     revalidatePath("/settings/mailboxes");
     revalidatePath("/inbox");
-    return { success: id ? "邮箱名称已保存。" : "邮箱已添加。" };
+    return { success: "邮箱名称已保存。" };
   } catch (error) {
-    const duplicate =
-      error &&
-      typeof error === "object" &&
-      "code" in error &&
-      error.code === "P2002";
-    const address = data.get("address");
-    const name = data.get("name");
-    return {
-      ...(duplicate ? { error: "此邮箱已添加。" } : failure(error)),
-      draft: {
-        address: typeof address === "string" ? address : "",
-        name: typeof name === "string" ? name : "",
-      },
-    };
+    const name = data instanceof FormData ? data.get("name") : null;
+    return { ...failure(error), draft: { name: typeof name === "string" && name.length <= 1024 ? name : "" } };
   }
 }

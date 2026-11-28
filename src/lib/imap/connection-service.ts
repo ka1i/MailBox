@@ -1,13 +1,16 @@
 import { randomUUID } from "node:crypto";
-import { type ImapConnection, type PrismaClient } from "@/generated/prisma/client";
+import { Prisma, type ImapConnection, type PrismaClient } from "@/generated/prisma/client";
 import { loadEncryptionKey, type EncryptionKey } from "@/lib/auth/encryption";
 import { ImapConfigurationError, parseAllowedImapHosts, validateImapConnectionInput } from "./config";
 import { encryptImapCredential } from "./credentials";
 import { ImapTransportError } from "./transport";
-import type { AllowedImapHosts, ConnectionSummary, ImapConnectionInput, ImapErrorCode, ImapTransport, ImapTransportInput } from "./types";
+import { mailboxInput } from "@/lib/mail/mailbox-input";
+import { storageFolderKinds } from "@/lib/mail/types";
+import { mailboxAddressNormalizationVersion, normalizationTransactionTimeoutMs, normalizeMailboxAddress, normalizeUserMailboxAddresses } from "@/lib/mail/mailbox-addresses";
+import type { AddImapMailboxInput, AllowedImapHosts, ConnectionSummary, ImapConnectionInput, ImapErrorCode, ImapTransport, ImapTransportInput } from "./types";
 
 export class ImapServiceError extends Error {
-  constructor(readonly code: ImapErrorCode | "not_found" | "configuration_changed") {
+  constructor(readonly code: ImapErrorCode | "not_found" | "configuration_changed" | "duplicate_mailbox") {
     super(code);
     this.name = "ImapServiceError";
   }
@@ -54,6 +57,49 @@ export class ImapConnectionService {
     } catch (error) {
       throw new ImapServiceError(error instanceof ImapTransportError ? error.code : error instanceof ImapConfigurationError ? "invalid_configuration" : "connection");
     } finally { clearTimeout(timer!); controller.abort(); }
+  }
+
+  /** Verify first; all persistent records and legacy normalization commit together. */
+  async addMailbox(userId: string, input: AddImapMailboxInput): Promise<ConnectionSummary> {
+    const mailbox = mailboxInput(input);
+    const value = this.validate(input);
+    const owned = await this.database(() => this.db.user.findUnique({ where: { id: userId }, select: { id: true } }));
+    if (!owned) throw new ImapServiceError("not_found");
+    const duplicate = await this.database(() => this.db.mailbox.findMany({ where: { userId }, select: { address: true } }));
+    if (duplicate.some((row) => normalizeMailboxAddress(row.address) === mailbox.address)) throw new ImapServiceError("duplicate_mailbox");
+    await this.verify(value);
+    const id = randomUUID();
+    const mailboxId = randomUUID();
+    let encryptedCredential: string;
+    try { encryptedCredential = encryptImapCredential(value.password, this.key(), { userId, connectionId: id }); }
+    catch { throw new ImapServiceError("credential_unavailable"); }
+    return this.createMailbox(userId, mailbox, value, id, mailboxId, encryptedCredential);
+  }
+
+  private async createMailbox(userId: string, mailbox: ReturnType<typeof mailboxInput>, value: {host: string; login: string}, id: string, mailboxId: string, encryptedCredential: string) {
+    return this.database(async () => {
+      try {
+        return await this.db.$transaction(async (tx) => {
+          // Lock before reading identities so competing additions observe the winner.
+          const owner = await tx.user.updateMany({ where: { id: userId }, data: { id: userId } });
+          if (!owner.count) throw new ImapServiceError("not_found");
+          await normalizeUserMailboxAddresses(tx, userId);
+          if (await tx.mailbox.findUnique({ where: { userId_address: { userId, address: mailbox.address } } })) throw new ImapServiceError("duplicate_mailbox");
+          const created = await tx.mailbox.create({ data: {
+            id: mailboxId, userId, ...mailbox, addressNormalizationVersion: mailboxAddressNormalizationVersion,
+            folders: { create: storageFolderKinds.map((kind) => ({ kind })) },
+            imapConnection: { create: { id, host: value.host, login: value.login, encryptedCredential } },
+          }, include: { imapConnection: true } });
+          return summary(created.imapConnection!);
+        }, { maxWait: 1000, timeout: normalizationTransactionTimeoutMs });
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+          const existing = await this.db.mailbox.findUnique({ where: { userId_address: { userId, address: mailbox.address } }, select: { id: true } });
+          if (existing) throw new ImapServiceError("duplicate_mailbox");
+        }
+        throw error;
+      }
+    });
   }
 
   async test(userId: string, mailboxId: string, input: ImapConnectionInput): Promise<void> {

@@ -2,7 +2,7 @@ import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { domainToASCII } from "node:url";
 
 export const mailboxAddressNormalizationVersion = 1;
-const normalizationTransactionTimeoutMs = 60_000;
+export const normalizationTransactionTimeoutMs = 60_000;
 
 export class MailboxImapConnectionConflictError extends Error {
   readonly code = "imap_connection_conflict";
@@ -43,7 +43,7 @@ export function isValidMailboxAddress(address: string): boolean {
   return asciiDomain.length <= 253 && labels.length > 1 && labels.every((label) => dnsLabel.test(label));
 }
 
-async function normalizeUserMailboxes(tx: Prisma.TransactionClient, userId: string) {
+export async function normalizeUserMailboxAddresses(tx: Prisma.TransactionClient, userId: string) {
   const mailboxes = await tx.mailbox.findMany({
     where: { userId },
     orderBy: { id: "asc" },
@@ -125,7 +125,7 @@ export async function normalizeMailboxAddresses(db: PrismaClient, userId?: strin
     distinct: ["userId"],
   });
   for (const user of users) {
-    await db.$transaction((tx) => normalizeUserMailboxes(tx, user.userId), {
+    await db.$transaction((tx) => normalizeUserMailboxAddresses(tx, user.userId), {
       timeout: normalizationTransactionTimeoutMs,
     });
   }

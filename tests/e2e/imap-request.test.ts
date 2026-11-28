@@ -48,7 +48,20 @@ test("IMAP actions reject unauthenticated, cross-owner, untrusted and invalid re
     assert.match(await invoke(name, fields, { origin: "https://other.home", "x-forwarded-host": "other.home" }), name === "syncImapBatchAction" ? /invalid_configuration/ : /访问地址与站点配置不一致/);
     assert.match(await invoke(name, { ...fields, connectionId: "x".repeat(101) }), /配置无效|invalid_configuration/);
   }
+  const addInput = { address: "new@example.com", name: "New", host: "imap.qq.com", login: "Remote", password };
+  assert.match(await invoke("addImapMailboxAction", addInput, { cookie: "" }), /登录已失效/);
+  assert.match(await invoke("addImapMailboxAction", addInput, { origin: "https://other.home", "x-forwarded-host": "other.home" }), /访问地址与站点配置不一致/);
+  assert.match(await invoke("addImapMailboxAction", { ...addInput, address: "LOCAL@EXAMPLE.COM" }), /此邮箱已添加/);
+  assert.match(await invoke("addImapMailboxAction", { ...addInput, host: "denied.example.com" }), /配置无效/);
+  for (const [key, value] of Object.entries({ address: "x".repeat(255), name: "x".repeat(81), host: "x".repeat(254), login: "x".repeat(1025), password: "x".repeat(4097) })) {
+    assert.match(await invoke("addImapMailboxAction", { ...addInput, [key]: value }), /配置无效/);
+    assert.match(await invoke("addImapMailboxAction", { ...addInput, [key]: [addInput[key as keyof typeof addInput], "duplicate"] }), /配置无效/);
+  }
+  assert.match(await invoke("renameMailboxAction", { address: "bypass@example.com", name: "Bypass" }), /请检查邮箱和名称后重试/);
+  assert.match(await invoke("renameMailboxAction", { mailboxId: foreign.id, name: "Stolen" }), /暂时无法保存/);
+  assert.match(await invoke("renameMailboxAction", { mailboxId: [mailbox.id, foreign.id], name: "Bad" }), /请检查邮箱/);
   assert.equal(await db.mailbox.count(), 2);
+  assert.ok(!Object.values(manifest.node).some((item) => item.exportedName === "saveMailboxAction"));
   assert.equal((await db.imapConnection.findUniqueOrThrow({ where: { id: connection.id } })).encryptedCredential, ciphertext);
   assert.equal(await db.imapConnection.count(), 1);
   assert.doesNotMatch(getOutput(), new RegExp(`${password}|${ciphertext}`));

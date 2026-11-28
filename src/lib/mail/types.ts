@@ -9,6 +9,7 @@ export const folderDefinitions = [
 ] as const;
 export type FolderKind = (typeof folderDefinitions)[number]["id"];
 export type StorageFolderKind = Exclude<FolderKind, "starred">;
+export const storageFolderKinds = folderDefinitions.filter((folder) => folder.id !== "starred").map((folder) => folder.id);
 export type MailAddress = { name: string; email: string };
 type MailMessageHeader = {
   id: string;

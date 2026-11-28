@@ -228,7 +228,7 @@ export class ImapSyncService {
       if (error instanceof FenceLost) return this.lost(acquired.fence);
       const code: ImapErrorCode | undefined = error instanceof BudgetExpired ? undefined :
         error instanceof DatabaseFailure ? "database" : error instanceof ImapTransportError ? error.code :
-          error instanceof ImapServiceError && error.code !== "not_found" && error.code !== "configuration_changed" ? error.code : "connection";
+          error instanceof ImapServiceError && error.code !== "not_found" && error.code !== "configuration_changed" && error.code !== "duplicate_mailbox" ? error.code : "connection";
       try { await this.finish(acquired.fence, code); }
       catch (terminal) { return terminal instanceof FenceLost ? this.lost(acquired.fence) : { status: "failed", code: "database" }; }
       return code ? { status: "failed", code } : progress;

@@ -61,15 +61,15 @@ test("built actions import read-only TLS batches, resume committed progress and 
   await form.getByText("连接测试成功，尚未保存。", { exact: true }).waitFor({ timeout: 5_000 });
   assert.equal(await db.imapConnection.count(), 0);
   assert.equal(await form.getByLabel("授权码或应用密码").inputValue(), "");
+  await page.getByRole("link", { name: "添加邮箱", exact: true }).click();
+  await page.getByRole("button", {name:"其他邮箱",exact:true}).click();
   const add = page.getByRole("form", { name: "添加邮箱", exact: true });
   await add.getByLabel("邮箱地址").fill("local@different.example");
-  await add.getByRole("button", { name: "添加邮箱", exact: true }).click();
-  const connect = page.getByRole("form", {name: "连接 IMAP：local@different.example", exact: true});
-  await connect.getByLabel("服务器主机名").fill("localhost");
-  await connect.getByLabel("远程登录名").fill("remote@example.com");
-  await connect.getByLabel("授权码或应用密码").fill(secret);
-  await connect.getByRole("button", {name: "连接邮箱", exact: true}).click();
-  await page.getByRole("region", { name: "IMAP：local@different.example", exact: true }).getByText("已连接", {exact: true}).waitFor();
+  await add.getByLabel("服务器主机名").fill("localhost");
+  await add.getByLabel("远程登录名").fill("remote@example.com");
+  await add.getByLabel("授权码或应用密码").fill(secret);
+  await add.getByRole("button", { name: "添加并连接", exact: true }).click();
+  await page.getByRole("region", { name: "IMAP：local@different.example", exact: true }).waitFor();
   const mailbox = await db.mailbox.findUniqueOrThrow({ where: { userId_address: { userId: user.id, address: "local@different.example" } } });
   // Remove the disposable legacy fixture; the rest of this flow navigates the newly added account.
   await db.mailbox.delete({ where: { id: verificationMailbox.id } });

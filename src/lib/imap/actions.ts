@@ -1,6 +1,8 @@
 "use server";
 
 import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { MailInputError } from "@/lib/mail/types";
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth/request";
 import { getDatabase } from "@/lib/db";
@@ -33,9 +35,11 @@ function field(data: FormData, name: string, max: number) {
   return value;
 }
 function failure(error: unknown): ImapFormState {
+  if (error instanceof MailInputError) return { error: error.message };
   if (error instanceof RequestError) return { error: error.message };
   if (error instanceof ImapServiceError) {
     switch (error.code) {
+      case "duplicate_mailbox": return { error: "此邮箱已添加。" };
       case "not_found": return { error: "连接或邮箱不存在。" };
       case "invalid_configuration": return { error: "IMAP 配置无效，请检查主机白名单、登录名和授权码长度。" };
       case "configuration_changed": return { error: "连接配置已改变，请刷新后重试。已保存的主机和登录名不能修改。" };
@@ -59,6 +63,31 @@ function draft(data: FormData) {
   const host = data.get("host"), login = data.get("login");
   return { host: typeof host === "string" && host.length <= 253 ? host : "", login: typeof login === "string" && login.length <= 1024 ? login : "" };
 }
+export type AddImapMailboxState = ImapFormState & {
+  draft?: { address: string; name: string; host: string; login: string };
+};
+export async function addImapMailboxAction(_previous: AddImapMailboxState, data: FormData): Promise<AddImapMailboxState> {
+  let mailboxId: string;
+  try {
+    const user = await currentUser();
+    const names = data instanceof FormData ? data.getAll("name") : [];
+    if (names.length !== 1 || typeof names[0] !== "string" || names[0].length > 80) throw new ImapServiceError("invalid_configuration");
+    const result = await connectionService().addMailbox(user.id, {
+      address: field(data, "address", 254), name: names[0],
+      host: field(data, "host", 253), login: field(data, "login", 1024), password: field(data, "password", 4096),
+    });
+    mailboxId = result.mailboxId;
+  } catch (error) {
+    const safe = (name: string, max: number) => {
+      const value = data instanceof FormData ? data.get(name) : null;
+      return typeof value === "string" && value.length <= max ? value : "";
+    };
+    return { ...failure(error), draft: { address: safe("address", 254), name: safe("name", 80), host: safe("host", 253), login: safe("login", 1024) } };
+  }
+  refreshMail();
+  redirect(`/settings/mailboxes?mailbox=${encodeURIComponent(mailboxId)}`);
+}
+
 async function configure(data: FormData, save: boolean): Promise<ImapFormState> {
   try {
     const user = await currentUser();

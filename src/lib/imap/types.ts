@@ -1,3 +1,5 @@
+export type AddImapMailboxInput = ImapConnectionInput & { address: string; name?: string };
+
 export type ImapConnectionInput = {
   host: string;
   login: string;

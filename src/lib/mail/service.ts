@@ -1,12 +1,12 @@
 import { Prisma, type PrismaClient, type Message } from "@/generated/prisma/client";
 import {
-  isValidMailboxAddress,
-  normalizeMailboxAddress,
   mailboxAddressNormalizationVersion,
   normalizeMailboxAddresses,
 } from "./mailbox-addresses";
+import { mailboxInput } from "./mailbox-input";
 import {
   folderDefinitions,
+  storageFolderKinds,
   MailInputError,
   MailNotFoundError,
   type MailQuery,
@@ -19,20 +19,6 @@ import {
 } from "./types";
 
 const pageSize = 50;
-const storageKinds = folderDefinitions
-  .filter((f) => f.id !== "starred")
-  .map((f) => f.id);
-function mailboxInput(input: { address: string; name?: string }) {
-  const address = normalizeMailboxAddress(input.address);
-  const name = input.name?.trim() || null;
-  if (
-    !isValidMailboxAddress(address) ||
-    (name && name.length > 80)
-  ) {
-    throw new MailInputError("请填写有效的邮箱地址，名称不超过 80 个字符。");
-  }
-  return { address, name };
-}
 type HeaderRow = Pick<
   Message,
   | "id"
@@ -167,7 +153,7 @@ export class MailboxService {
         userId,
         ...inputData,
         addressNormalizationVersion: mailboxAddressNormalizationVersion,
-        folders: { create: storageKinds.map((kind) => ({ kind })) },
+        folders: { create: storageFolderKinds.map((kind) => ({ kind })) },
       },
       select: { id: true, address: true, name: true },
     });
@@ -310,7 +296,7 @@ export class MailboxService {
       (patch.read !== undefined && typeof patch.read !== "boolean") ||
       (patch.starred !== undefined && typeof patch.starred !== "boolean") ||
       (patch.restore !== undefined && patch.restore !== true) ||
-      (patch.moveTo !== undefined && !storageKinds.includes(patch.moveTo)) ||
+      (patch.moveTo !== undefined && !storageFolderKinds.includes(patch.moveTo)) ||
       (patch.restore && patch.moveTo)
     )
       throw new MailInputError();

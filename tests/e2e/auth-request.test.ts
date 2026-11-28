@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { test } from "node:test";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { TOTP } from "otpauth";
 import { AuthService } from "../../src/lib/auth/service";
 import { AccountService } from "../../src/lib/auth/account-service";
 import { testDatabase } from "../helpers/database";
 import { startTestServer } from "../helpers/test-server";
+import { startImapServer } from "../helpers/imap-server";
 
 async function submitForm(
   origin: string,
@@ -34,6 +35,17 @@ async function submitForm(
   });
 }
 
+
+async function submitAddMailbox(origin: string, fields: Record<string,string>, headers: Record<string,string>) {
+  const manifest=JSON.parse(await readFile(".next/server/server-reference-manifest.json","utf8")) as {node:Record<string,{exportedName:string}>};
+  const action=Object.entries(manifest.node).find(([,value])=>value.exportedName === "addImapMailboxAction")?.[0];
+  assert.ok(action);
+  const data=new FormData();
+  for(const [name,value] of Object.entries(fields)) data.set(`_1_${name}`,value);
+  data.set("0",JSON.stringify([null,"$K1"]));
+  return fetch(`${origin}/settings/mailboxes`,{method:"POST",headers:{origin,"next-action":action,...headers},body:data,redirect:"manual"});
+}
+
 async function expectRedirect(response: Response, path: string) {
   const html = await response.text();
   if (response.headers.has("location")) {
@@ -52,7 +64,12 @@ test(
   { timeout: 30_000 },
   async (t) => {
     const { db, url } = await testDatabase(t);
-    const { origin, getOutput } = await startTestServer(t, url);
+    const fixture = await startImapServer(); t.after(() => fixture.close());
+    const { origin, getOutput } = await startTestServer(t, url, {
+      IMAP_ALLOWED_HOSTS: "localhost", MAILBOX_TEST_IMAP_PORT: String(fixture.port),
+      NODE_EXTRA_CA_CERTS: resolve("tests/fixtures/imap-tls/certificate.crt"),
+      NODE_OPTIONS: `--import=${resolve("tests/helpers/imap-tls-preload.mjs")}`,
+    });
 
     await expectRedirect(
       await fetch(`${origin}/login`, { redirect: "manual" }),
@@ -138,19 +155,20 @@ test(
     assert.match(addMailboxLink, /\bhref="\/settings\/mailboxes"/);
     assert.doesNotMatch(addMailboxLink, /\b(?:role|type)="button"/);
     assert.equal(await db.mailbox.count(), 0);
-    const added = await submitForm(
+    const added = await submitAddMailbox(
       origin,
-      "/settings/mailboxes",
-      { address: "reader@example.com", name: "测试邮箱" },
+      { address: "reader@example.com", name: "测试邮箱", host: "localhost", login: "remote@example.com", password: "local fixture secret" },
       { cookie },
     );
     assert.equal(added.status, 200);
-    assert.match(await added.text(), /邮箱已添加/);
+    assert.match(added.headers.get("x-action-redirect") ?? "", /^\/settings\/mailboxes\?mailbox=/);
     const savedMailbox = await db.mailbox.findFirstOrThrow({
       where: { userId: account.id },
     });
     assert.equal(savedMailbox.address, "reader@example.com");
     assert.equal(savedMailbox.name, "测试邮箱");
+    assert.equal(added.headers.get("x-action-redirect")?.split(";")[0], `/settings/mailboxes?mailbox=${savedMailbox.id}`);
+    assert.equal(await db.imapConnection.count(), 1);
     const inboxFolder = await db.folder.findUniqueOrThrow({
       where: { mailboxId_kind: { mailboxId: savedMailbox.id, kind: "inbox" } },
     });

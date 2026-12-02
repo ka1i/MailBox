@@ -11,12 +11,15 @@ import type { ConnectionSummary } from "@/lib/imap/types";
 import { AddMailboxForm } from "./add-mailbox-form";
 import { MailboxForm } from "./mailbox-form";
 import { ImapConnectionForm } from "./imap-connection-form";
+import { MicrosoftForm } from "./microsoft-form";
+import { microsoftMessages } from "@/lib/imap/microsoft-feedback";
 import { ImapSyncControls } from "./imap-sync-controls";
 
-export function MailboxSettings({ mailboxes, connections, pendingRebuildIds }: {
+export function MailboxSettings({ mailboxes, connections, pendingRebuildIds, microsoftConfigured = false }: {
   mailboxes: MailboxSummary[];
   connections: ConnectionSummary[];
   pendingRebuildIds: string[];
+  microsoftConfigured?: boolean;
 }) {
   const params = useSearchParams();
   const router = useRouter();
@@ -39,7 +42,8 @@ export function MailboxSettings({ mailboxes, connections, pendingRebuildIds }: {
         </Link>
       ))}
     </header>
-    {adding ? <div className="w-full max-w-[560px]"><AddMailboxForm /></div> : mailbox && (
+    {params.get("microsoft") === "connected" ? <p role="status" className="text-sm">Microsoft 已授权，收信连接已保存。</p> : params.get("microsoft") && <p role="alert" className="text-sm text-destructive">{microsoftMessages[params.get("microsoft")!] ?? microsoftMessages.oauth_unavailable}</p>}
+    {adding ? <div className="w-full max-w-[560px]"><AddMailboxForm microsoftConfigured={microsoftConfigured} /></div> : mailbox && (
       <div className="grid min-w-0 gap-6 @min-[720px]/settings:grid-cols-[208px_minmax(0,1fr)]">
         <div className="space-y-2 @min-[720px]/settings:hidden">
           <label htmlFor="mailbox-selector" className="text-sm font-medium">选择邮箱账号</label>
@@ -62,19 +66,21 @@ export function MailboxSettings({ mailboxes, connections, pendingRebuildIds }: {
           })}
         </nav>
         <div className="min-w-0">
-          <MailboxDetail key={mailbox.id} mailbox={mailbox} connection={connection} rebuildRequired={!!connection && pendingRebuildIds.includes(connection.id)} />
+          <MailboxDetail microsoftConfigured={microsoftConfigured} key={mailbox.id} mailbox={mailbox} connection={connection} rebuildRequired={!!connection && pendingRebuildIds.includes(connection.id)} />
         </div>
       </div>
     )}
   </div>;
 }
 
-function MailboxDetail({ mailbox, connection, rebuildRequired }: {
+function MailboxDetail({ mailbox, connection, rebuildRequired, microsoftConfigured }: {
   mailbox: MailboxSummary;
   connection?: ConnectionSummary;
   rebuildRequired: boolean;
+  microsoftConfigured: boolean;
 }) {
   const [editingCredential, setEditingCredential] = useState(false);
+  const [connectionMethod, setConnectionMethod] = useState("password");
   return <div className="space-y-6">
     <header aria-label="账号信息" className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -91,7 +97,12 @@ function MailboxDetail({ mailbox, connection, rebuildRequired }: {
       <h3 className="text-sm font-semibold">{connection ? "收信状态" : "设置收信"}</h3>
       {!connection && <>
         <p role="status" className="text-sm">此邮箱尚未连接收信。</p>
-        <ImapConnectionForm mailbox={mailbox}/>
+        <div className="max-w-[560px] space-y-4">
+          <label className="block space-y-2 text-sm font-medium"><span>连接方式</span><select aria-label="连接方式" value={connectionMethod} onChange={event=>setConnectionMethod(event.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <option value="password">IMAP 授权码或应用密码</option><option value="personal">Outlook.com 个人邮箱</option><option value="organization">Microsoft 365 / Exchange Online</option>
+          </select></label>
+          {connectionMethod === "password" ? <ImapConnectionForm mailbox={mailbox}/> : <MicrosoftForm key={connectionMethod} configured={microsoftConfigured} mailboxId={mailbox.id} mailboxAddress={mailbox.address} accountType={connectionMethod === "organization" ? "organization" : "personal"}/>}
+        </div>
       </>}
       {connection && <>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-2 text-sm [overflow-wrap:anywhere]">
@@ -107,13 +118,13 @@ function MailboxDetail({ mailbox, connection, rebuildRequired }: {
             <dt className="text-muted-foreground">安全连接</dt><dd>TLS · 端口 993</dd>
           </dl>
         <div className="space-y-3">
-          <>
+          {connection.authType === "microsoft_oauth" ? <MicrosoftForm configured={microsoftConfigured} connectionId={connection.id} accountType={connection.microsoftAccountType}/> : <>
             <Button variant="outline" onClick={() => setEditingCredential(!editingCredential)} aria-expanded={editingCredential}>{editingCredential ? "取消更新" : connection.connected ? "更新授权码" : "重新连接"}</Button>
             {editingCredential && <div className="space-y-3">
               <p className="text-sm text-muted-foreground">已保存的主机和登录名不能修改。输入新授权码以连接同一账号。</p>
               <ImapConnectionForm mailbox={mailbox} connection={connection} />
             </div>}
-          </>
+          </>}
         </div>
         </div>
       </>}

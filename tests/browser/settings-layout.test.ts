@@ -167,6 +167,8 @@ test("settings fields use focus-safe type on mobile and coarse pointers and read
         const selector = target.getByRole("combobox", { name: "选择邮箱账号" });
         await selector.waitFor({ state: "visible" });
         assert.equal(await selector.evaluate(node => getComputedStyle(node).fontSize), scenario.fontSize, "native account selector type");
+        const method = target.getByRole("combobox", { name: "连接方式" });
+        assert.equal(await method.evaluate(node => getComputedStyle(node).fontSize), scenario.fontSize, "native connection selector type");
         await target.goto(`${origin}/settings/account`);
         const password = target.getByRole("form", { name: "修改密码", exact: true });
         await password.waitFor();

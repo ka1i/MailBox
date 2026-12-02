@@ -6,7 +6,7 @@ export type ImapConnectionInput = {
   password: string;
 };
 
-export type ImapTransportInput = ImapConnectionInput;
+export type ImapTransportInput = ImapConnectionInput | { host: string; login: string; authType: "microsoft_oauth"; accessToken: string };
 
 /** Protocol UIDs are positive uint32 numbers; persistence uses Prisma BigInt. */
 export type ImapIdentity = {
@@ -17,6 +17,8 @@ export type ImapIdentity = {
 };
 
 export type ImapErrorCode =
+  | "reauthorization_required"
+  | "oauth_unavailable"
   | "authentication"
   | "connection"
   | "tls"
@@ -75,7 +77,9 @@ export type ImportedMailContent = {
   isStarred: boolean;
 };
 
-export type ConnectionSummary = {
+export type ConnectionAuthentication = { authType: "password"; microsoftAccountType: null } | { authType: "microsoft_oauth"; microsoftAccountType: import("./microsoft-oauth").MicrosoftAccountType };
+
+export type ConnectionSummary = ConnectionAuthentication & {
   id: string;
   configVersion: number;
   mailboxId: string;

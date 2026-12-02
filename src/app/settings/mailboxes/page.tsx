@@ -1,3 +1,5 @@
+import { getMicrosoftConfig, MICROSOFT_IMAP_HOST } from "@/lib/imap/microsoft-oauth";
+import { parseAllowedImapHosts } from "@/lib/imap/config";
 import { Suspense } from "react";
 import { MailboxSettings } from "@/components/settings/mailbox-settings";
 import { ImapConnectionService } from "@/lib/imap/connection-service";
@@ -33,5 +35,5 @@ async function MailboxContent() {
     where: { connection: { mailbox: { userId: user.id } }, pendingUidValidity: { not: null } },
     select: { connectionId: true },
   });
-  return <MailboxSettings mailboxes={mailboxes} connections={connections} pendingRebuildIds={pendingRebuilds.map((state) => state.connectionId)} />;
+  return <MailboxSettings microsoftConfigured={!!getMicrosoftConfig() && parseAllowedImapHosts(process.env.IMAP_ALLOWED_HOSTS).has(MICROSOFT_IMAP_HOST)} mailboxes={mailboxes} connections={connections} pendingRebuildIds={pendingRebuilds.map((state) => state.connectionId)} />;
 }

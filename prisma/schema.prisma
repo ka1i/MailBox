@@ -36,6 +36,7 @@ model Session {
   createdAt         DateTime @default(now())
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   enrollment        TwoFactorEnrollment?
+  microsoftAuthorization MicrosoftAuthorization?
 
   @@index([userId])
   @@index([expiresAt])
@@ -106,6 +107,8 @@ model ImapConnection {
   host                String
   login               String
   encryptedCredential String?
+  authType            String            @default("password")
+  microsoftAccountType String?
   configVersion       Int               @default(1)
   lastSuccessAt       DateTime?
   lastErrorCode       String?
@@ -171,4 +174,19 @@ model RecoveryCode {
   user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+model MicrosoftAuthorization {
+  stateHash String @id
+  sessionHash String @unique
+  credentialVersion Int
+  encryptedRequest String
+  intervalSeconds Int
+  nextPollAt DateTime
+  leaseToken String?
+  leaseExpiresAt DateTime?
+  expiresAt DateTime
+  session Session @relation(fields: [sessionHash], references: [tokenHash], onDelete: Cascade)
+
+  @@index([expiresAt])
 }

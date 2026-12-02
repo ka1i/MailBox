@@ -26,9 +26,10 @@ test("test is ephemeral; save retests, encrypts exact bytes and exposes only saf
   assert.equal(await db.imapConnection.count(), 0);
   const saved = await service.save(user.id, mailbox.id, input);
   assert.equal(opens, 2);
-  assert.deepEqual(Object.keys(saved).sort(), ["configVersion", "connected", "host", "id", "lastErrorCode", "lastSuccessAt", "login", "mailboxId"]);
+  assert.deepEqual(Object.keys(saved).sort(), ["authType", "configVersion", "connected", "host", "id", "lastErrorCode", "lastSuccessAt", "login", "mailboxId", "microsoftAccountType"]);
   assert.equal(saved.lastSuccessAt, null);
   assert.equal(saved.configVersion, 1);
+  assert.equal(saved.microsoftAccountType, null);
   const row = await db.imapConnection.findUniqueOrThrow({ where: { id: saved.id } });
   assert.equal(decryptImapCredential(row.encryptedCredential!, key(), { userId: user.id, connectionId: saved.id }), input.password);
   const noKey = new ImapConnectionService(db, transport, () => { throw Error("secret key detail"); }, hosts);

@@ -10,6 +10,7 @@ export type FixtureOptions = {
   uidNext?: number;
   uidValidity?: string;
   authFailure?: boolean;
+  oauthAccessToken?: string;
   pauseOn?: RegExp;
   disconnectOn?: RegExp;
   searchResult?: number[];
@@ -46,8 +47,11 @@ export async function startImapServer(options: FixtureOptions = {}) {
         if (options.disconnectOn?.test(command)) { socket.destroy(); return; }
         if (options.pauseOn?.test(command)) continue;
         const done = (result = "OK completed") => socket.write(`${tag} ${result}\r\n`);
-        if (/^CAPABILITY$/i.test(command)) socket.write("* CAPABILITY IMAP4rev1\r\n");
-        else if (/^LOGIN /i.test(command)) {
+        if (/^CAPABILITY$/i.test(command)) socket.write(`* CAPABILITY IMAP4rev1${options.oauthAccessToken ? " AUTH=XOAUTH2 SASL-IR" : ""}\r\n`);
+        else if (/^AUTHENTICATE XOAUTH2 /i.test(command)) {
+          const value = Buffer.from(command.split(" ")[2], "base64").toString();
+          if (options.authFailure || !options.oauthAccessToken || !value.includes(`\x01auth=Bearer ${options.oauthAccessToken}\x01`)) { done("NO [AUTHENTICATIONFAILED] rejected"); continue; }
+        } else if (/^LOGIN /i.test(command)) {
           if (options.authFailure) { done("NO [AUTHENTICATIONFAILED] secret diagnostic"); continue; }
         } else if (/^LIST /i.test(command)) socket.write(`* LIST () "/" "${/INBOX/i.test(command) ? "INBOX" : ""}"\r\n`);
         else if (/^LSUB /i.test(command)) socket.write('* LSUB () "/" "INBOX"\r\n');

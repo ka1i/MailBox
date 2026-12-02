@@ -4,12 +4,17 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { MailInputError } from "@/lib/mail/types";
 import { revalidatePath } from "next/cache";
-import { getCurrentUser } from "@/lib/auth/request";
+import { getSessionToken, getCurrentUser } from "@/lib/auth/request";
 import { getDatabase } from "@/lib/db";
 import { getAppConfig, isTrustedOrigin } from "@/lib/config";
 import { ImapConnectionService, ImapServiceError } from "./connection-service";
 import { ImapSyncService } from "./sync-service";
 import { createImapTransport } from "./transport";
+import { microsoftAuthorizationService } from "./microsoft-server";
+import { MicrosoftOAuthError, parseMicrosoftAccountType } from "./microsoft-oauth";
+import { microsoftMessages, microsoftErrorCode } from "./microsoft-feedback";
+import type { MicrosoftBeginIntent } from "./microsoft-authorization";
+import type { MicrosoftAuthorizationView, MicrosoftAuthorizationCancel } from "./microsoft-device-types";
 import type { SyncResult } from "./types";
 
 export type ImapFormState = {
@@ -140,5 +145,53 @@ export async function syncImapBatchAction(_previous: SyncResult | null, data: Fo
   } finally {
     // A later UID can fail after earlier messages committed in this batch.
     refreshMail();
+  }
+}
+
+export type MicrosoftAuthorizationFormState =
+  | { status: "idle" }
+  | { status: "pending"; authorization: MicrosoftAuthorizationView }
+  | { status: "error"; error: string };
+
+function microsoftActionError(error: unknown): { status: "error"; error: string } {
+  return { status: "error", error: error instanceof RequestError || error instanceof MailInputError
+    ? error.message : microsoftMessages[microsoftErrorCode(error)] };
+}
+
+export async function beginMicrosoftAuthorizationAction(_previous: MicrosoftAuthorizationFormState, data: FormData): Promise<MicrosoftAuthorizationFormState> {
+  try {
+    await currentUser();
+    const sessionToken = await getSessionToken();
+    if (!sessionToken) throw new MicrosoftOAuthError("oauth_invalid");
+    const kind = field(data,"kind",20);
+    let intent: MicrosoftBeginIntent;
+    if (kind === "add") {
+      const names=data.getAll("name");
+      if (names.length !== 1 || typeof names[0] !== "string" || names[0].length > 80) throw new MicrosoftOAuthError("oauth_invalid");
+      const accountType=parseMicrosoftAccountType(field(data,"accountType",20));
+      intent={kind,address:field(data,"address",254),name:names[0],accountType,...(accountType === "organization" ? {login:field(data,"login",1024)} : {})};
+    } else if (kind === "connect") {
+      const accountType=parseMicrosoftAccountType(field(data,"accountType",20));
+      intent={kind,mailboxId:field(data,"mailboxId",100),accountType,...(accountType === "organization" ? {login:field(data,"login",1024)} : {})};
+    }
+    else if (kind === "reauthorize") intent={kind,connectionId:field(data,"connectionId",100)};
+    else throw new MicrosoftOAuthError("oauth_invalid");
+    const authorization = await microsoftAuthorizationService().begin(sessionToken,intent);
+    return { status: "pending", authorization };
+  } catch (error) {
+    return microsoftActionError(error);
+  }
+}
+
+export async function cancelMicrosoftAuthorizationAction(authorizationId: string): Promise<MicrosoftAuthorizationCancel | { status: "error"; error: string }> {
+  try {
+    await currentUser();
+    const token = await getSessionToken();
+    if (!token) throw new MicrosoftOAuthError("oauth_invalid");
+    const result = await microsoftAuthorizationService().cancel(token, authorizationId);
+    if (result.status === "connected") refreshMail();
+    return result;
+  } catch (error) {
+    return microsoftActionError(error);
   }
 }

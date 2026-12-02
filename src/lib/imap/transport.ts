@@ -39,7 +39,7 @@ export function createImapTransport(factory: (options: ImapFlowOptions) => ImapF
       let client: ImapFlow;
       try { client = factory({
         host: input.host, port: 993, secure: true,
-        auth: { user: input.login, pass: input.password },
+        auth: "authType" in input ? { user: input.login, accessToken: input.accessToken } : { user: input.login, pass: input.password },
         tls: { rejectUnauthorized: true }, logger: false,
         disableAutoIdle: true, disableCompression: true,
         connectionTimeout: OPEN_DEADLINE_MS, greetingTimeout: OPEN_DEADLINE_MS, socketTimeout: 30_000,

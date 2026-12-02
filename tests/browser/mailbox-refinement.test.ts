@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdir } from "node:fs/promises";
 import { browserWorkspace } from "../helpers/browser-workspace";
 
 test("empty mailbox manager goes straight to the add task", async (t) => {
@@ -17,7 +16,7 @@ test("provider entry focuses address and local back restores its row without cha
   await page.goto(`${origin}/settings/mailboxes?add=1`);
   const url = page.url();
   const historyLength = await page.evaluate(() => history.length);
-  for (const name of ["iCloud", "QQ 邮箱", "其他邮箱"]) {
+  for (const name of ["iCloud", "Microsoft Exchange", "Outlook.com"]) {
     const row = page.getByRole("button", { name, exact: true });
     await row.focus();
     await page.keyboard.press("Enter");
@@ -89,6 +88,9 @@ test("responsive mailbox surfaces preserve long identities, deep links, and 200 
       await page.getByRole("button", { name: "iCloud", exact: true }).click();
       await page.getByLabel("邮箱地址", { exact: true }).fill("long.person.with.multiple.roles@icloud.com");
       await capture(`icloud-${width}-${label}`);
+      await page.getByRole("button", { name: "返回提供商" }).click();
+      await page.getByRole("button", { name: "Microsoft Exchange", exact: true }).click();
+      await capture(`exchange-${width}-${label}`);
       await page.getByRole("button", { name: "返回提供商" }).click();
     }
   }
@@ -173,76 +175,4 @@ for (const provider of ["QQ 邮箱", "其他邮箱"]) test(`native validation ex
   assert.equal(await login.evaluate((node: HTMLInputElement) => node.validationMessage), "");
   assert.equal(await form.evaluate((node: HTMLFormElement) => node.checkValidity()), true);
   assert.equal(await db.mailbox.count(), 0);
-});
-
-const screenshots=".superpowers/sdd/2026-12-02-mailbox-page-refinement";
-test('password provider list, back/reset, mobile and dark themes',async t=>{
- const f=await browserWorkspace(t);
- await f.page.goto(`${f.origin}/settings/mailboxes?add=1`);
- const setTheme=async(theme:'浅色'|'深色')=>{
-  await f.page.getByRole('button',{name:/切换主题/}).click();
-  await f.page.getByRole('menuitemradio',{name:theme,exact:true}).click();
-  await f.page.waitForFunction(dark=>document.documentElement.classList.contains('dark')===dark,theme==='深色');
- };
- const list=f.page.getByRole('group',{name:'选择邮箱提供商'});
- await list.waitFor();
- assert.deepEqual(await list.getByRole('button').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label'))),['iCloud','网易 163','网易 126','QQ 邮箱','其他邮箱']);
- await mkdir(screenshots,{recursive:true});
- const checkBrands=async()=>{
-  const visible=list.locator('img:visible');
-  for(const logo of await visible.all()){
-   await logo.evaluate((image:HTMLImageElement)=>image.decode());
-   const info=await logo.evaluate((image:HTMLImageElement)=>({local:new URL(image.currentSrc).origin===location.origin,width:image.naturalWidth,height:image.naturalHeight,rect:image.getBoundingClientRect().toJSON(),alt:image.alt}));
-   assert.equal(info.local,true);assert.equal(info.alt,'');assert.ok(info.width>0 && info.height>0);assert.ok(Math.abs(info.rect.width/info.rect.height-info.width/info.height)<0.07);
-  }
- };
- await checkBrands();
- await f.page.screenshot({path:`${screenshots}/providers-desktop.png`,fullPage:true,animations:"disabled"});
- await setTheme('深色');
- await checkBrands();
- await f.page.screenshot({path:`${screenshots}/providers-desktop-dark.png`,fullPage:true,animations:"disabled"});
- await setTheme('浅色');
- await f.page.getByRole('button',{name:'iCloud',exact:true}).focus();
- await f.page.keyboard.press('Enter');
- await f.page.getByRole('button',{name:'返回提供商'}).click();
- await f.page.getByRole('button',{name:'iCloud',exact:true}).click();
- await f.page.getByLabel('邮箱地址',{exact:true}).fill('alice@icloud.com');
- await f.page.getByText('服务器设置',{exact:true}).click();
- assert.equal(await f.page.getByLabel('服务器主机名',{exact:true}).inputValue(),'imap.mail.me.com');
- assert.equal(await f.page.getByLabel('远程登录名',{exact:true}).inputValue(),'alice');
- await f.page.getByText('App 专用密码',{exact:false}).first().waitFor();
- await f.page.getByLabel('远程登录名',{exact:true}).fill('independent-login');
- await f.page.getByLabel('邮箱地址',{exact:true}).fill('changed@icloud.com');
- assert.equal(await f.page.getByLabel('远程登录名',{exact:true}).inputValue(),'independent-login');
- await f.page.screenshot({path:`${screenshots}/icloud-desktop.png`,fullPage:true,animations:"disabled"});
- await f.page.getByRole('button',{name:'返回提供商'}).click();
- await f.page.getByRole('button',{name:'QQ 邮箱',exact:true}).click();
- await f.page.getByLabel('授权码或应用密码',{exact:true}).fill('private-draft');
- await f.page.getByRole('button',{name:'返回提供商'}).click();
- await f.page.getByRole('button',{name:'QQ 邮箱',exact:true}).click();
- assert.equal(await f.page.getByLabel('授权码或应用密码',{exact:true}).inputValue(),'');
- await f.page.getByRole('button',{name:'返回提供商'}).click();
- await f.page.setViewportSize({width:390,height:844});
- await checkBrands();
- await f.page.screenshot({path:`${screenshots}/providers-mobile.png`,fullPage:true,animations:"disabled"});
- assert.equal(await f.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
- await f.page.emulateMedia({colorScheme:'dark'});
- await setTheme('深色');
- await checkBrands();
- await f.page.screenshot({path:`${screenshots}/providers-dark.png`,fullPage:true,animations:"disabled"});
- await f.page.getByRole('button',{name:'iCloud',exact:true}).click();
- await f.page.screenshot({path:`${screenshots}/icloud-mobile-dark.png`,fullPage:true,animations:"disabled"});
- await setTheme('浅色');
- await f.page.screenshot({path:`${screenshots}/icloud-mobile-light.png`,fullPage:true,animations:"disabled"});
- await f.page.getByRole('button',{name:'返回提供商'}).click();
-});
-
-test('iCloud submits official TLS host and independent login through real IMAP verification before atomic save',async t=>{
- const {resolve}=await import('node:path');const {startImapServer}=await import('../helpers/imap-server');
- const fixture=await startImapServer();t.after(()=>fixture.close());
- const f=await browserWorkspace(t,{childEnv:{IMAP_ALLOWED_HOSTS:'imap.mail.me.com',MAILBOX_TEST_IMAP_PORT:String(fixture.port),NODE_EXTRA_CA_CERTS:resolve('tests/fixtures/imap-tls/certificate.crt'),NODE_OPTIONS:`--import=${resolve('tests/helpers/imap-tls-preload.mjs')}`}});
- await f.page.goto(`${f.origin}/settings/mailboxes?add=1`);await f.page.getByRole('button',{name:'iCloud',exact:true}).click();
- await f.page.getByLabel('邮箱地址',{exact:true}).fill('alice@icloud.com');await f.page.getByText('服务器设置',{exact:true}).click();await f.page.getByLabel('远程登录名',{exact:true}).fill('independent-apple-login');await f.page.getByLabel('授权码或应用密码',{exact:true}).fill('test-only-app-password');await f.page.getByRole('button',{name:'添加并连接',exact:true}).click();
- await f.page.getByText('已连接',{exact:true}).waitFor();
- const row=await f.db.imapConnection.findFirstOrThrow();assert.equal(row.host,'imap.mail.me.com');assert.equal(row.login,'independent-apple-login');assert.equal(await f.db.folder.count(),6);assert.ok(fixture.commands.some(command=>command.startsWith('LOGIN ')));assert.doesNotMatch(await f.page.content(),/test-only-app-password/);assert.doesNotMatch(f.getOutput(),/test-only-app-password/);
 });

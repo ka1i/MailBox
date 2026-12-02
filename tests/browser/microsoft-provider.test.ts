@@ -1,0 +1,186 @@
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { test } from 'node:test';
+import { browserWorkspace } from '../helpers/browser-workspace';
+const screenshots='.superpowers/sdd/2026-12-02-mailbox-page-refinement';
+test('provider-first list, Outlook configuration, back/reset, mobile and dark themes',async t=>{
+ const f=await browserWorkspace(t,{childEnv:{MICROSOFT_CLIENT_ID:''}});
+ await f.page.goto(`${f.origin}/settings/mailboxes?add=1`);
+ const setTheme=async(theme:'浅色'|'深色')=>{
+  await f.page.getByRole('button',{name:/切换主题/}).click();
+  await f.page.getByRole('menuitemradio',{name:theme,exact:true}).click();
+  await f.page.waitForFunction(dark=>document.documentElement.classList.contains('dark')===dark,theme==='深色');
+ };
+ const list=f.page.getByRole('group',{name:'选择邮箱提供商'});
+ await list.waitFor();
+ assert.deepEqual(await list.getByRole('button').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label'))),['iCloud','Microsoft Exchange','Outlook.com','网易 163','网易 126','QQ 邮箱','其他邮箱']);
+ await mkdir(screenshots,{recursive:true});
+ const checkBrands=async()=>{
+  const visible=list.locator('img:visible');
+  for(const logo of await visible.all()){
+   await logo.evaluate((image:HTMLImageElement)=>image.decode());
+   const info=await logo.evaluate((image:HTMLImageElement)=>({local:new URL(image.currentSrc).origin===location.origin,width:image.naturalWidth,height:image.naturalHeight,rect:image.getBoundingClientRect().toJSON(),alt:image.alt}));
+   assert.equal(info.local,true);assert.equal(info.alt,'');assert.ok(info.width>0 && info.height>0);assert.ok(Math.abs(info.rect.width/info.rect.height-info.width/info.height)<0.07);
+  }
+ };
+ await checkBrands();
+ await f.page.screenshot({path:`${screenshots}/providers-desktop.png`,fullPage:true,animations:"disabled"});
+ await setTheme('深色');
+ await checkBrands();
+ await f.page.screenshot({path:`${screenshots}/providers-desktop-dark.png`,fullPage:true,animations:"disabled"});
+ await setTheme('浅色');
+ await f.page.getByRole('button',{name:'iCloud',exact:true}).focus();
+ await f.page.keyboard.press('Enter');
+ await f.page.getByRole('button',{name:'返回提供商'}).click();
+ await f.page.getByRole('button',{name:'iCloud',exact:true}).click();
+ await f.page.getByLabel('邮箱地址',{exact:true}).fill('alice@icloud.com');
+ await f.page.getByText('服务器设置',{exact:true}).click();
+ assert.equal(await f.page.getByLabel('服务器主机名',{exact:true}).inputValue(),'imap.mail.me.com');
+ assert.equal(await f.page.getByLabel('远程登录名',{exact:true}).inputValue(),'alice');
+ await f.page.getByText('App 专用密码',{exact:false}).first().waitFor();
+ await f.page.getByLabel('远程登录名',{exact:true}).fill('independent-login');
+ await f.page.getByLabel('邮箱地址',{exact:true}).fill('changed@icloud.com');
+ assert.equal(await f.page.getByLabel('远程登录名',{exact:true}).inputValue(),'independent-login');
+ await f.page.screenshot({path:`${screenshots}/icloud-desktop.png`,fullPage:true,animations:"disabled"});
+ await f.page.getByRole('button',{name:'返回提供商'}).click();
+ await f.page.getByRole('button',{name:'Microsoft Exchange',exact:true}).click();
+ assert.equal(await f.page.locator('input[type=password]').count(),0);
+ await f.page.getByLabel('邮箱地址',{exact:true}).fill('mail@example.com');
+ await f.page.getByLabel('组织登录名',{exact:true}).fill('upn@tenant.onmicrosoft.com');
+ await f.page.screenshot({path:`${screenshots}/exchange-desktop.png`,fullPage:true,animations:"disabled"});
+ await f.page.getByRole('button',{name:'返回提供商'}).click();
+ await f.page.getByRole('button',{name:'Outlook.com',exact:true}).click();
+ await f.page.getByText('当前发行版尚未配置 Microsoft 连接',{exact:false}).waitFor();
+ assert.equal(await f.page.locator('input[type=password]').count(),0);
+ assert.equal(await f.page.getByRole('button',{name:'登录 Outlook',exact:true}).isDisabled(),true);
+ await f.page.screenshot({path:`${screenshots}/outlook-desktop.png`,fullPage:true,animations:"disabled"});
+ await f.page.getByRole('button',{name:'返回提供商'}).click();
+ await f.page.getByRole('button',{name:'QQ 邮箱',exact:true}).click();
+ await f.page.getByLabel('授权码或应用密码',{exact:true}).fill('private-draft');
+ await f.page.getByRole('button',{name:'返回提供商'}).click();
+ await f.page.getByRole('button',{name:'QQ 邮箱',exact:true}).click();
+ assert.equal(await f.page.getByLabel('授权码或应用密码',{exact:true}).inputValue(),'');
+ await f.page.getByRole('button',{name:'返回提供商'}).click();
+ await f.page.setViewportSize({width:390,height:844});
+ await checkBrands();
+ await f.page.screenshot({path:`${screenshots}/providers-mobile.png`,fullPage:true,animations:"disabled"});
+ assert.equal(await f.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await f.page.emulateMedia({colorScheme:'dark'});
+ await setTheme('深色');
+ await checkBrands();
+ await f.page.screenshot({path:`${screenshots}/providers-dark.png`,fullPage:true,animations:"disabled"});
+ await f.page.getByRole('button',{name:'Microsoft Exchange',exact:true}).click();
+ await f.page.screenshot({path:`${screenshots}/exchange-mobile-dark.png`,fullPage:true,animations:"disabled"});
+ await f.page.getByRole('button',{name:'返回提供商'}).click();
+ await f.page.getByRole('button',{name:'iCloud',exact:true}).click();
+ await f.page.screenshot({path:`${screenshots}/icloud-mobile-dark.png`,fullPage:true,animations:"disabled"});
+ await setTheme('浅色');
+ await f.page.screenshot({path:`${screenshots}/icloud-mobile-light.png`,fullPage:true,animations:"disabled"});
+ await f.page.getByRole('button',{name:'返回提供商'}).click();
+ await f.page.getByRole('button',{name:'Microsoft Exchange',exact:true}).click();
+ await f.page.screenshot({path:`${screenshots}/exchange-mobile-light.png`,fullPage:true,animations:"disabled"});
+});
+
+for(const accountType of ['personal','organization'] as const) test(`${accountType} device authorization preserves drafts, cancels and saves after verification`,async t=>{
+ const provider=accountType === 'personal' ? 'Outlook.com' : 'Microsoft Exchange';
+ const button=accountType === 'personal' ? '登录 Outlook' : '登录企业邮箱';
+ const {resolve}=await import('node:path');
+ const {startImapServer}=await import('../helpers/imap-server');
+ const fixture=await startImapServer({oauthAccessToken:'fixture-access-token'});t.after(()=>fixture.close());
+ const f=await browserWorkspace(t,{childEnv:{MICROSOFT_CLIENT_ID:'test-client',IMAP_ALLOWED_HOSTS:'outlook.office365.com',MAILBOX_TEST_IMAP_PORT:String(fixture.port),NODE_EXTRA_CA_CERTS:resolve('tests/fixtures/imap-tls/certificate.crt'),NODE_OPTIONS:`--import=${resolve('tests/helpers/microsoft-preload.mjs')}`}});
+ await f.page.goto(`${f.origin}/settings/mailboxes?add=1`);
+ await f.page.getByRole('button',{name:provider,exact:true}).click();
+ await f.page.getByLabel('邮箱地址',{exact:true}).fill('invalid-address');
+ await f.page.getByLabel('显示名称',{exact:true}).fill('My Outlook');
+ await f.page.getByRole('button',{name:button,exact:true}).click();
+ await f.page.getByRole('alert').waitFor();
+ assert.equal(await f.page.getByLabel('邮箱地址',{exact:true}).inputValue(),'invalid-address');
+ assert.equal(await f.page.getByLabel('显示名称',{exact:true}).inputValue(),'My Outlook');
+ await f.page.getByLabel('邮箱地址',{exact:true}).fill('alice@outlook.com');
+ if(accountType==='organization')await f.page.getByLabel('组织登录名',{exact:true}).fill('upn@tenant.onmicrosoft.com');
+ await f.page.getByRole('button',{name:button,exact:true}).click();
+ const code=f.page.getByLabel('Microsoft 验证码',{exact:true});
+ await code.waitFor(); assert.match(await code.innerText(),/^TEST-CODE-/);
+ assert.equal(await f.page.getByRole('link',{name:'打开微软登录页面'}).getAttribute('href'),'https://microsoft.com/devicelogin');
+ assert.equal(await f.db.mailbox.count(),0);
+ const request=await f.db.microsoftAuthorization.findFirstOrThrow();
+ assert.ok(!request.encryptedRequest.includes('device-secret-marker'));
+ await f.page.setViewportSize({width:390,height:844});
+ assert.equal(await f.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await mkdir(screenshots,{recursive:true});
+ await f.page.screenshot({path:`${screenshots}/device-${accountType}-mobile.png`,fullPage:true,animations:'disabled'});
+ await f.page.getByRole('button',{name:'取消授权',exact:true}).click();
+ await f.page.getByText('已取消 Microsoft 授权。',{exact:true}).waitFor();
+ assert.equal(await f.db.microsoftAuthorization.count(),0); assert.equal(await f.db.mailbox.count(),0);
+ assert.equal(await f.page.getByLabel('邮箱地址',{exact:true}).inputValue(),'alice@outlook.com');
+ await f.page.getByRole('button',{name:button,exact:true}).click();
+ await code.waitFor();
+ await f.page.getByText('Microsoft 已授权，收信连接已保存。',{exact:true}).waitFor({timeout:25000});
+ assert.equal(await f.db.mailbox.count(),1); assert.equal(await f.db.folder.count(),6);
+ const row=await f.db.imapConnection.findFirstOrThrow(); assert.equal(row.authType,'microsoft_oauth'); assert.equal(row.microsoftAccountType,accountType);
+ assert.equal(row.login,accountType==='personal'?'alice@outlook.com':'upn@tenant.onmicrosoft.com');
+ assert.doesNotMatch(await f.page.content(),/device-secret-marker|fixture-access-token|fixture-refresh-token/);
+ assert.doesNotMatch(f.getOutput(),/device-secret-marker|fixture-refresh-token|private Microsoft detail/);
+});
+
+for(const mode of ['denied','expired'] as const) test(`device authorization ${mode} offers a retry and never saves mailbox`,async t=>{
+ const {resolve}=await import('node:path'); const {startImapServer}=await import('../helpers/imap-server');
+ const fixture=await startImapServer({oauthAccessToken:'fixture-access-token'});t.after(()=>fixture.close());
+ const f=await browserWorkspace(t,{childEnv:{MICROSOFT_CLIENT_ID:'test-client',IMAP_ALLOWED_HOSTS:'outlook.office365.com',MAILBOX_TEST_IMAP_PORT:String(fixture.port),MAILBOX_TEST_DEVICE_MODE:mode,NODE_OPTIONS:`--import=${resolve('tests/helpers/microsoft-preload.mjs')}`}});
+ await f.page.goto(`${f.origin}/settings/mailboxes?add=1`);await f.page.getByRole('button',{name:'Outlook.com',exact:true}).click();
+ await f.page.getByLabel('邮箱地址',{exact:true}).fill('alice@outlook.com');await f.page.getByRole('button',{name:'登录 Outlook',exact:true}).click();
+ await f.page.getByLabel('Microsoft 验证码',{exact:true}).waitFor();
+ const feedback=f.page.getByRole('form',{name:'连接 Outlook',exact:true}).getByRole('alert');
+ await feedback.waitFor({timeout:15000});
+ assert.match(await feedback.innerText(),mode==='expired'?/验证码已过期/:/已取消/);
+ assert.equal(await f.db.mailbox.count(),0);assert.equal(await f.db.microsoftAuthorization.count(),0);
+ assert.equal(await f.page.getByRole('button',{name:'登录 Outlook',exact:true}).isEnabled(),true);
+});
+
+test('legacy custom-domain mailbox explicitly chooses password, personal, or organization without provider-index fallback',async t=>{
+ const f=await browserWorkspace(t,{childEnv:{MICROSOFT_CLIENT_ID:''}});
+ const mailbox=await f.db.mailbox.create({data:{userId:f.user.id,address:'legacy@custom.example'}});
+ await f.page.goto(`${f.origin}/settings/mailboxes?mailbox=${mailbox.id}`);
+ assert.equal(await f.page.getByLabel('服务器主机名',{exact:true}).inputValue(),'');
+ assert.equal(await f.page.getByLabel('服务商',{exact:true}).inputValue(),'other');
+ assert.deepEqual(await f.page.getByLabel('服务商',{exact:true}).locator('option').allTextContents(),['iCloud','网易 163','网易 126','QQ 邮箱','其他邮箱']);
+ await f.page.getByLabel('服务器主机名',{exact:true}).fill('imap.exmail.qq.com');
+ await f.page.getByLabel('授权码或应用密码',{exact:true}).fill('private-draft');
+ await f.page.getByLabel('连接方式',{exact:true}).selectOption('organization');
+ assert.equal(await f.page.locator('input[type=password]').count(),0);
+ assert.equal(await f.page.getByLabel('组织登录名',{exact:true}).inputValue(),'legacy@custom.example');
+ await f.page.getByLabel('连接方式',{exact:true}).selectOption('personal');
+ await f.page.getByRole('button',{name:'登录 Outlook',exact:true}).waitFor();
+ assert.equal(await f.page.getByLabel('组织登录名',{exact:true}).count(),0);
+ await f.page.getByLabel('连接方式',{exact:true}).selectOption('password');
+ assert.equal(await f.page.getByLabel('授权码或应用密码',{exact:true}).inputValue(),'');
+});
+
+test('iCloud submits official TLS host and independent login through real IMAP verification before atomic save',async t=>{
+ const {resolve}=await import('node:path');const {startImapServer}=await import('../helpers/imap-server');
+ const fixture=await startImapServer();t.after(()=>fixture.close());
+ const f=await browserWorkspace(t,{childEnv:{IMAP_ALLOWED_HOSTS:'imap.mail.me.com',MAILBOX_TEST_IMAP_PORT:String(fixture.port),NODE_EXTRA_CA_CERTS:resolve('tests/fixtures/imap-tls/certificate.crt'),NODE_OPTIONS:`--import=${resolve('tests/helpers/imap-tls-preload.mjs')}`}});
+ await f.page.goto(`${f.origin}/settings/mailboxes?add=1`);await f.page.getByRole('button',{name:'iCloud',exact:true}).click();
+ await f.page.getByLabel('邮箱地址',{exact:true}).fill('alice@icloud.com');await f.page.getByText('服务器设置',{exact:true}).click();await f.page.getByLabel('远程登录名',{exact:true}).fill('independent-apple-login');await f.page.getByLabel('授权码或应用密码',{exact:true}).fill('test-only-app-password');await f.page.getByRole('button',{name:'添加并连接',exact:true}).click();
+ await f.page.getByText('已连接',{exact:true}).waitFor();
+ const row=await f.db.imapConnection.findFirstOrThrow();assert.equal(row.host,'imap.mail.me.com');assert.equal(row.login,'independent-apple-login');assert.equal(row.authType,'password');assert.equal(row.microsoftAccountType,null);assert.equal(await f.db.folder.count(),6);assert.ok(fixture.commands.some(command=>command.startsWith('LOGIN ')));assert.doesNotMatch(await f.page.content(),/test-only-app-password/);assert.doesNotMatch(f.getOutput(),/test-only-app-password/);
+});
+
+
+test('cancelling during a successful token request prevents mailbox creation',async t=>{
+ const {mkdtemp,access,rm}=await import('node:fs/promises'); const {tmpdir}=await import('node:os'); const {join,resolve}=await import('node:path');
+ const directory=await mkdtemp(join(tmpdir(),'mailbox-device-cancel-'));t.after(()=>rm(directory,{recursive:true,force:true}));
+ const marker=join(directory,'poll-started'); const {startImapServer}=await import('../helpers/imap-server');
+ const fixture=await startImapServer({oauthAccessToken:'fixture-access-token'});t.after(()=>fixture.close());
+ const f=await browserWorkspace(t,{childEnv:{MICROSOFT_CLIENT_ID:'test-client',IMAP_ALLOWED_HOSTS:'outlook.office365.com',MAILBOX_TEST_IMAP_PORT:String(fixture.port),MAILBOX_TEST_DEVICE_POLL_MARKER:marker,MAILBOX_TEST_DEVICE_DELAY_MS:'3000',NODE_EXTRA_CA_CERTS:resolve('tests/fixtures/imap-tls/certificate.crt'),NODE_OPTIONS:`--import=${resolve('tests/helpers/microsoft-preload.mjs')}`}});
+ await f.page.goto(`${f.origin}/settings/mailboxes?add=1`);await f.page.getByRole('button',{name:'Outlook.com',exact:true}).click();
+ await f.page.getByLabel('邮箱地址',{exact:true}).fill('race@outlook.com');await f.page.getByRole('button',{name:'登录 Outlook',exact:true}).click();
+ await f.page.getByLabel('Microsoft 验证码',{exact:true}).waitFor();
+ const deadline=Date.now()+20000;
+ for(;;){try{await access(marker);break;}catch{assert.ok(Date.now()<deadline,'token request should begin');await new Promise(resolve=>setTimeout(resolve,50));}}
+ await f.page.getByRole('button',{name:'取消授权',exact:true}).click();
+ await f.page.getByText('已取消 Microsoft 授权。',{exact:true}).waitFor();
+ await new Promise(resolve=>setTimeout(resolve,3200));
+ assert.equal(await f.db.mailbox.count(),0,'cancel must reach the server before the active poll can save');
+ assert.equal(await f.db.microsoftAuthorization.count(),0);
+});

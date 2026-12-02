@@ -3,7 +3,8 @@ import type { ImapConnection, Prisma, PrismaClient } from "@/generated/prisma/cl
 import { loadEncryptionKey, type EncryptionKey } from "@/lib/auth/encryption";
 import { parseAllowedImapHosts, validateImapConnectionInput } from "./config";
 import { ImapServiceError } from "./connection-service";
-import { decryptImapCredential } from "./credentials";
+import { decryptImapCredential, decryptMicrosoftCredential, encryptMicrosoftCredential } from "./credentials";
+import { getMicrosoftConfig, MICROSOFT_IMAP_HOST, MicrosoftOAuthClient, MicrosoftOAuthError, parseMicrosoftAccountType } from "./microsoft-oauth";
 import { ImportedMessageError, parseImportedMessage } from "./mime";
 import { ImapTransportError } from "./transport";
 import type { AllowedImapHosts, ImportedMailContent, ImapErrorCode, ImapScanPage, ImapSession, ImapSkipReason, ImapTransport, ImapTransportInput, SyncResult } from "./types";
@@ -29,6 +30,7 @@ export class ImapSyncService {
     private now: () => Date = () => new Date(),
     private newToken: () => string = randomUUID,
     private allowedHosts: AllowedImapHosts = () => parseAllowedImapHosts(process.env.IMAP_ALLOWED_HOSTS),
+    private microsoftClient?: MicrosoftOAuthClient,
   ) {}
 
   private async database<T>(work: () => Promise<T>): Promise<T> {
@@ -228,6 +230,7 @@ export class ImapSyncService {
       if (error instanceof FenceLost) return this.lost(acquired.fence);
       const code: ImapErrorCode | undefined = error instanceof BudgetExpired ? undefined :
         error instanceof DatabaseFailure ? "database" : error instanceof ImapTransportError ? error.code :
+          error instanceof MicrosoftOAuthError ? error.code === "reauthorization_required" ? "reauthorization_required" : "oauth_unavailable" :
           error instanceof ImapServiceError && error.code !== "not_found" && error.code !== "configuration_changed" && error.code !== "duplicate_mailbox" ? error.code : "connection";
       try { await this.finish(acquired.fence, code); }
       catch (terminal) { return terminal instanceof FenceLost ? this.lost(acquired.fence) : { status: "failed", code: "database" }; }
@@ -245,11 +248,38 @@ export class ImapSyncService {
 
   private async connectionInput({connection, fence}: Acquired): Promise<ImapTransportInput> {
     const owner = {userId:fence.userId,connectionId:connection.id};
-    let password: string;
-    try { password=decryptImapCredential(connection.encryptedCredential!,this.key(),owner); }
+    if (connection.authType === "password") {
+      let password: string;
+      try { password=decryptImapCredential(connection.encryptedCredential!,this.key(),owner); }
+      catch { throw new ImapServiceError("credential_unavailable"); }
+      try { return validateImapConnectionInput({host:connection.host,login:connection.login,password},this.allowedHosts()); }
+      catch { throw new ImapServiceError("invalid_configuration"); }
+    }
+    if (connection.authType !== "microsoft_oauth") throw new ImapServiceError("credential_unavailable");
+    if (connection.host !== MICROSOFT_IMAP_HOST || !this.allowedHosts().has(MICROSOFT_IMAP_HOST)) throw new ImapServiceError("invalid_configuration");
+    let accountType;
+    try { accountType = parseMicrosoftAccountType(connection.microsoftAccountType); }
     catch { throw new ImapServiceError("credential_unavailable"); }
-    try { return validateImapConnectionInput({host:connection.host,login:connection.login,password},this.allowedHosts()); }
-    catch { throw new ImapServiceError("invalid_configuration"); }
+    let credential;
+    try { credential=decryptMicrosoftCredential(connection.encryptedCredential!,this.key(),owner,accountType); }
+    catch { throw new ImapServiceError("credential_unavailable"); }
+    const config=getMicrosoftConfig();
+    const client=this.microsoftClient ?? (config ? new MicrosoftOAuthClient(config,fetch,this.now) : null);
+    if (!credential.clientId || credential.clientId !== client?.clientId) throw new ImapServiceError("reauthorization_required");
+    let tokens = credential.tokens;
+    if (tokens.expiresAt <= this.now().getTime()+120000) {
+      tokens=await client.forAccountType(accountType).refresh(tokens.refreshToken);
+      let encrypted: string;
+      try { encrypted=encryptMicrosoftCredential(tokens,this.key(),owner,accountType,client.clientId); }
+      catch { throw new ImapServiceError("credential_unavailable"); }
+      // Persist rotated refresh tokens even if the mail budget elapsed during exchange.
+      // The lease, ownership, configuration generation and old envelope must all match.
+      await this.mutate(fence,async tx => {
+        const changed=await tx.imapConnection.updateMany({where:{...this.fenceWhere(fence),authType:"microsoft_oauth",microsoftAccountType:accountType,encryptedCredential:connection.encryptedCredential},data:{encryptedCredential:encrypted}});
+        if (!changed.count) throw new FenceLost();
+      });
+    }
+    return {host:connection.host,login:connection.login,authType:"microsoft_oauth",accessToken:tokens.accessToken};
   }
 
   private validatePage(page: ImapScanPage, cursor: number, upper: number, limit: number) {
